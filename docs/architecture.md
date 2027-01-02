@@ -508,7 +508,7 @@ matter.
   on `conflict.stale`.
 - **List**: a page follows a cursor, the `occurred_at` and the id of the last note, not an offset, and there is no total:
   a note added between two pages neither repeats nor hides another. The dates of a range are local days, both included,
-  turned into instants by `harvey_db::time::start_of_day`, so a day of 23 or 25 hours is right (NFR-05). With a client,
+  turned into instants by `start_of_day` and `end_of_day` of `harvey_db::time`, so a day of 23 or 25 hours is right (NFR-05). With a client,
   `include_matter_notes` adds the notes of its matters; without it, every note that has a matter is left out.
 - **Delete**: a hard delete, app-only. Nothing refers to a note, so nothing prevents it. Its `change_log` diffs become
   `NULL`.

@@ -237,6 +237,13 @@ pub fn start_of_day(date: LocalDate, tz: &TimeZone) -> UtcInstant {
         })
 }
 
+/// The end of `date` in `tz`, which is not part of it: the start of the next day. `None` for [`LocalDate::MAX`].
+#[must_use]
+pub fn end_of_day(date: LocalDate, tz: &TimeZone) -> Option<UtcInstant> {
+    let next = LocalDate::from_date(date.0.tomorrow().ok()?).ok()?;
+    Some(start_of_day(next, tz))
+}
+
 /// The source of "now" and of the user's time zone.
 ///
 /// Object safe: services hold an `Arc<dyn Clock>`. [`SystemClock`] in the app, `FakeClock` (feature `test-util`)

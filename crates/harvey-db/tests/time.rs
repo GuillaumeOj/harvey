@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use harvey_db::time::fixtures::{self, MIDNIGHT_CROSSINGS};
 use harvey_db::time::{
-    Clock, FakeClock, LocalDate, SystemClock, TimeError, UtcInstant, local_date_of, start_of_day,
+    Clock, FakeClock, LocalDate, SystemClock, TimeError, UtcInstant, end_of_day, local_date_of,
+    start_of_day,
 };
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -625,6 +626,7 @@ fn a_day_starts_at_local_midnight_whatever_its_length() {
         let start = |date: &str| start_of_day(date.parse().unwrap(), &paris);
         let length = SignedDuration::from_hours(hours);
         assert_eq!(start(day).checked_add(length), Some(start(next)), "{day}");
+        assert_eq!(end_of_day(day.parse().unwrap(), &paris), Some(start(next)));
     }
     // Midnight does not exist there on that day: the clocks go from 23:59:59 to 01:00.
     let cairo = TimeZone::get("Africa/Cairo").unwrap();
@@ -636,6 +638,7 @@ fn a_day_starts_at_local_midnight_whatever_its_length() {
 fn the_start_of_the_extreme_days_is_clamped() {
     let paris = fixtures::paris();
     assert_eq!(start_of_day(LocalDate::MIN, &paris), UtcInstant::MIN);
+    assert_eq!(end_of_day(LocalDate::MAX, &paris), None);
     let behind = TimeZone::get("America/New_York").unwrap();
     assert_eq!(start_of_day(LocalDate::MAX, &behind), UtcInstant::MAX);
 }

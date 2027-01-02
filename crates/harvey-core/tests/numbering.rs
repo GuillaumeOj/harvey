@@ -9,7 +9,7 @@ use std::sync::Arc;
 use NumberingReset::{Monthly, Never, Yearly};
 use NumberingScope::{Global, PracticeArea};
 use NumberingTarget::{Invoice, Matter};
-use common::{migrated_with, ref_value, second_process};
+use common::{instant, migrated_with, ref_value, second_process};
 use harvey_core::numbering::{
     AllocateCtx, NumberingPreviewInput, NumberingReset, NumberingScope, NumberingService,
     NumberingSetNext, NumberingTarget, NumberingUpdate, PRESETS, ReferenceColumn,
@@ -43,10 +43,6 @@ fn invalid(field: &'static str, key: &'static str) -> CoreError {
 
 fn not_found(entity: &'static str) -> CoreError {
     CoreError::NotFound { entity }
-}
-
-fn instant(text: &str) -> UtcInstant {
-    text.parse().unwrap()
 }
 
 fn scheme(pattern: &str, reset: NumberingReset, scope: NumberingScope) -> NumberingUpdate {

@@ -230,6 +230,20 @@ pub struct Log {
     pub after: Option<Value>,
 }
 
+impl Log {
+    /// The columns an `update` row says changed, sorted, without the version.
+    pub fn changed(&self) -> Vec<&str> {
+        let after = self.after.as_ref().unwrap().as_object().unwrap();
+        let mut columns: Vec<&str> = after
+            .keys()
+            .map(String::as_str)
+            .filter(|key| !matches!(*key, "id" | "updated_at"))
+            .collect();
+        columns.sort_unstable();
+        columns
+    }
+}
+
 pub fn point(kind: ContactPointKind, value: &str) -> ContactPointInput {
     ContactPointInput {
         id: None,

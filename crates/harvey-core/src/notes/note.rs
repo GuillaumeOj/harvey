@@ -14,6 +14,9 @@ use crate::fields::{ensure_length, invalid, set_parsed};
 use crate::matters::MATTER;
 use crate::reference::{RefAssignment, RefList, in_tx};
 
+const NO_CLIENT: CoreError = CoreError::NotFound { entity: CLIENT };
+const NO_MATTER: CoreError = CoreError::NotFound { entity: MATTER };
+
 /// The longest title, in characters.
 const MAX_TITLE: usize = 200;
 
@@ -32,10 +35,8 @@ pub(super) async fn merged(
 ) -> Result<NoteRow, CoreError> {
     let mut next = row.clone();
     // A text that is not an id names no record.
-    let no_client = CoreError::NotFound { entity: CLIENT };
-    set_parsed(&mut next.client_id, patch.client_id.as_deref(), no_client)?;
-    let no_matter = CoreError::NotFound { entity: MATTER };
-    set_parsed(&mut next.matter_id, patch.matter_id.as_deref(), no_matter)?;
+    set_parsed(&mut next.client_id, patch.client_id.as_deref(), NO_CLIENT)?;
+    set_parsed(&mut next.matter_id, patch.matter_id.as_deref(), NO_MATTER)?;
     check_owners(conn, row, &next).await?;
 
     if let Some(at) = patch.occurred_at {
@@ -83,19 +84,11 @@ async fn check_owners(
         return Ok(());
     }
     let client = match next.client_id {
-        Some(id) => Some(
-            client::get(conn, id)
-                .await?
-                .ok_or(CoreError::NotFound { entity: CLIENT })?,
-        ),
+        Some(id) => Some(client::get(conn, id).await?.ok_or(NO_CLIENT)?),
         None => None,
     };
     let matter = match next.matter_id {
-        Some(id) => Some(
-            matter::get(conn, id)
-                .await?
-                .ok_or(CoreError::NotFound { entity: MATTER })?,
-        ),
+        Some(id) => Some(matter::get(conn, id).await?.ok_or(NO_MATTER)?),
         None => None,
     };
     if let (Some(client), Some(matter)) = (&client, &matter)

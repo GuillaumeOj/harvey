@@ -3,11 +3,11 @@
 
 mod common;
 
-use common::T0;
 use common::contacts::{
     Fixture, Log, NO_CLIENT, NO_VALUE, STALE, conflict, invalid, mention_doc, not_found, text_doc,
     with,
 };
+use common::{T0, instant};
 use harvey_core::contacts::{Client, ClientListFilter, ClientSort, ContactService};
 use harvey_core::matters::{Matter, MatterService};
 use harvey_core::notes::{Note, NoteCreate, NoteListFilter, NotePage, NotePatch, NoteService};
@@ -15,16 +15,12 @@ use harvey_core::reference::RefList;
 use harvey_core::richtext::{DELETED_MENTION_LABEL, MAX_JSON_BYTES, RichText};
 use harvey_core::settings::SortDirection;
 use harvey_core::units::Seconds;
-use harvey_core::{Actor, CoreError, Id, UtcInstant};
+use harvey_core::{Actor, CoreError, Id};
 use serde_json::{Value, json};
 use sqlx::Row;
 
 const NO_NOTE: CoreError = not_found("note");
 const NO_MATTER: CoreError = not_found("matter");
-
-fn instant(text: &str) -> UtcInstant {
-    text.parse().unwrap()
-}
 
 fn markdown(text: &str) -> RichText {
     RichText::from_markdown(text).unwrap()
@@ -34,18 +30,6 @@ fn markdown(text: &str) -> RichText {
 fn text_of(note: &Note) -> String {
     let body = note.body.as_ref().expect("a body");
     body.to_rich_text().unwrap().text().to_owned()
-}
-
-/// The columns an `update` row says changed, without the version.
-fn changed(log: &Log) -> Vec<String> {
-    let after = log.after.as_ref().unwrap().as_object().unwrap();
-    let mut columns: Vec<String> = after
-        .keys()
-        .filter(|key| !matches!(key.as_str(), "id" | "updated_at"))
-        .cloned()
-        .collect();
-    columns.sort_unstable();
-    columns
 }
 
 impl Fixture {
@@ -442,7 +426,7 @@ async fn an_update_changes_each_field_and_writes_once() {
         assert_eq!(log.len(), writes + 1, "{fields}");
         let last = log.last().unwrap();
         assert_eq!(last.what, "note update");
-        assert_eq!(changed(last), [column], "{fields}");
+        assert_eq!(last.changed(), [column], "{fields}");
         assert!(f.notes().get(note.id).await.unwrap() == next);
         note = next;
     }
@@ -479,17 +463,6 @@ async fn append_body_adds_after_what_is_there() {
     );
     assert!(f.notes().get(first.id).await.unwrap() == three);
 
-    let writes = f.log().await.len();
-    for blocks in [markdown("Quatre"), RichText::empty()] {
-        let stale = append(one.id, blocks, one.updated_at).await;
-        assert_eq!(stale.err(), Some(STALE));
-    }
-    let gone = append(Id::new(), markdown("Quatre"), T0).await;
-    assert_eq!(gone.err(), Some(NO_NOTE));
-    let empty = append(three.id, RichText::empty(), three.updated_at).await;
-    assert!(empty.unwrap() == three);
-    assert_eq!(f.log().await.len(), writes);
-
     assert_eq!(
         f.sources("note").await,
         ["create app", "update mcp", "update mcp"]
@@ -497,8 +470,28 @@ async fn append_body_adds_after_what_is_there() {
     // An undo of a change made by Claude needs the whole text.
     let log = f.log().await;
     let last = log.last().unwrap();
-    assert_eq!(changed(last), ["body_json", "body_text"]);
+    assert_eq!(last.changed(), ["body_json", "body_text"]);
     assert_eq!(last.before.as_ref().unwrap()["body_text"], "Un");
+}
+
+#[tokio::test]
+async fn append_body_writes_nothing_when_refused_or_empty() {
+    let f = Fixture::seeded().await;
+    let client = f.client("Jeanne", "Dupont").await;
+    let old = f.create(json!({ "client_id": client.id })).await.unwrap();
+    let note = f.update(&old, json!({ "title": "A" })).await.unwrap();
+    let writes = f.log().await.len();
+    let notes = f.notes();
+    for blocks in [markdown("Un"), RichText::empty()] {
+        let stale = notes.append_body(note.id, &blocks, old.updated_at).await;
+        assert_eq!(stale.err(), Some(STALE));
+    }
+    let gone = notes.append_body(Id::new(), &markdown("Un"), T0).await;
+    assert_eq!(gone.err(), Some(NO_NOTE));
+    let empty = RichText::empty();
+    let same = notes.append_body(note.id, &empty, note.updated_at).await;
+    assert!(same.unwrap() == note);
+    assert_eq!(f.log().await.len(), writes);
 }
 
 #[tokio::test]

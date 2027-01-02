@@ -2,7 +2,7 @@
 
 use harvey_db::DbError;
 use harvey_db::repos::note::{self as repo, NoteQuery};
-use harvey_db::time::start_of_day;
+use harvey_db::time::{end_of_day, start_of_day};
 use sqlx::SqliteConnection;
 
 use super::NOTE;
@@ -14,7 +14,7 @@ use crate::contacts::shared::{
 use crate::linked_data::finish_hard_delete;
 use crate::reference::{RefList, in_tx};
 use crate::richtext::RichText;
-use crate::{Change, CoreError, Ctx, Id, LocalDate, UtcInstant, WriteTx, ensure_version};
+use crate::{Change, CoreError, Ctx, Id, UtcInstant, WriteTx, ensure_version};
 
 const NOT_FOUND: CoreError = CoreError::NotFound { entity: NOTE };
 
@@ -47,11 +47,7 @@ impl NoteService {
             matter_id: filter.matter_id,
             type_ids: filter.type_ids.clone(),
             from: filter.from_date.map(|date| start_of_day(date, &tz)),
-            // A last day without a next one has no end to respect.
-            before: filter
-                .to_date
-                .and_then(next_day)
-                .map(|date| start_of_day(date, &tz)),
+            before: filter.to_date.and_then(|date| end_of_day(date, &tz)),
             cursor: filter.cursor.map(Into::into),
             limit: filter.limit,
         };
@@ -190,12 +186,6 @@ impl NoteService {
             })
             .await
     }
-}
-
-/// The day after `date`; `None` after the last one.
-fn next_day(date: LocalDate) -> Option<LocalDate> {
-    let next = date.as_date().tomorrow().ok()?;
-    LocalDate::from_date(next).ok()
 }
 
 /// The row `id`, which must still be at the version `expected_updated_at`.
