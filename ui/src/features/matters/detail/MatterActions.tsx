@@ -1,15 +1,14 @@
 /** The « … » menu of a matter: its reference, the registered entries, then archive or restore. No hard delete. */
 import { useRef, useState } from "react";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
-import { toastError } from "@/components/ui-kit";
 import { t } from "@/i18n";
-import { RecordMenu, useArchiving } from "../../contacts/detail/RecordActions";
+import { ArchiveMenuItem, RecordMenu, useArchiving } from "../../contacts/detail/RecordActions";
 import type { Matter } from "../../contacts/keys";
 import { ReferenceDialog } from "./ReferenceDialog";
 import { useMatterActions } from "./registry";
 
 export function MatterActions({ matter }: { matter: Matter }) {
-  const { archive, restore } = useArchiving("matter", matter.id);
+  const archiving = useArchiving("matter", matter.id);
   const actions = useMatterActions();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
@@ -26,13 +25,7 @@ export function MatterActions({ matter }: { matter: Matter }) {
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        {matter.archived_at !== null ? (
-          <DropdownMenuItem onSelect={() => void restore()}>{t("contacts.action.restore")}</DropdownMenuItem>
-        ) : (
-          <DropdownMenuItem onSelect={() => void archive().catch(toastError)}>
-            {t("contacts.action.archive")}
-          </DropdownMenuItem>
-        )}
+        <ArchiveMenuItem archived={matter.archived_at !== null} {...archiving} />
       </RecordMenu>
       {editing && <ReferenceDialog matter={matter} opener={triggerRef.current} onClose={() => setEditing(false)} />}
     </>

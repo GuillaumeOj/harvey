@@ -223,7 +223,14 @@ export function ChosenContact(props: ChosenContactProps) {
           </span>
         )}
         <span className="corps shrink-0 text-muted-foreground">{detail}</span>
-        <button ref={buttonRef} type="button" className={cn(TEXT_BUTTON, "ml-auto shrink-0")} onClick={onChange}>
+        <button
+          ref={buttonRef}
+          type="button"
+          className={cn(TEXT_BUTTON, "ml-auto shrink-0")}
+          // The focus goes here for an error of the field: it is read with the button, not only with the group.
+          {...(field !== undefined && { "aria-describedby": `${id}-error` })}
+          onClick={onChange}
+        >
           {t("clients.create.change")}
         </button>
       </div>

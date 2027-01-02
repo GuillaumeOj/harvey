@@ -27,7 +27,7 @@ function MatterDetail({ id, tab }: { id: string; tab: string | undefined }) {
   const record = query.data;
 
   // The first tab has no name in the address, and an unknown one shows it.
-  const misnamed = tab !== undefined && (shown?.id !== tab || shown === first);
+  const misnamed = tab !== undefined && shown === first;
   useEffect(() => {
     if (misnamed) void navigate({ to: "/dossiers/$id", params: { id }, replace: true });
   }, [misnamed, id, navigate]);

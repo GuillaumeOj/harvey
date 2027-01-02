@@ -1,6 +1,6 @@
 /** The header of a matter (matters-ux.md §4): reference and actions, title, then its values, each saved on its own. */
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { ENTITY_ICONS } from "@/components/editor/mentions/entity-icons";
 import { StatusBadge, useAnnounce } from "@/components/ui-kit";
 import { counterText } from "@/components/ui-kit/form/TextField";
@@ -10,20 +10,18 @@ import { asUtcInstant, formatDate } from "@/lib/format";
 import { useRefList } from "@/lib/reference/useRefList";
 import { cn } from "@/lib/utils";
 import { ArchivedPill, PrimaryPill } from "../../contacts/detail/pills";
-import { LineMessages, RecordSelect, RecordText, useRecordFields } from "../../contacts/detail/RecordField";
+import { RecordSelect, RecordText, useRecordFields, ValueLine } from "../../contacts/detail/RecordField";
 import type { RecordHeader } from "../../contacts/detail/RecordFrame";
 import type { Matter } from "../../contacts/keys";
-import { MATTER_FIELD_LABELS, matterFields, saveMatterFields } from "../matterFields";
+import { MATTER_FIELD_LABELS, matterFields, saveMatterFields, TITLE_MAX_LENGTH } from "../matterFields";
 import { MatterActions } from "./MatterActions";
 import { MatterHeaderSlotView } from "./registry";
 
-const TITLE_MAX_LENGTH = 200;
-
-export function MatterHeader({ record, loading, archived, heading, placeholder }: RecordHeader<Matter>) {
+export function MatterHeader({ record, loading, heading, placeholder }: RecordHeader<Matter>) {
   return (
     <>
       {record ? (
-        <ReferenceLine matter={record} archived={archived !== null} />
+        <ReferenceLine matter={record} />
       ) : (
         loading && <span aria-hidden="true" className={cn(BAR, "mb-2 h-5 w-24")} />
       )}
@@ -60,7 +58,7 @@ function ValuesSkeleton() {
   );
 }
 
-function ReferenceLine({ matter, archived }: { matter: Matter; archived: boolean }) {
+function ReferenceLine({ matter }: { matter: Matter }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p className="corps min-w-0 text-muted-foreground">
@@ -69,7 +67,7 @@ function ReferenceLine({ matter, archived }: { matter: Matter; archived: boolean
         </span>
         <span className="sr-only">{t("matters.header.reference_sr", { reference: matter.reference })}</span>
       </p>
-      {archived && <ArchivedPill feminine={false} />}
+      {matter.archived_at !== null && <ArchivedPill feminine={false} />}
       <div className="ml-auto flex min-h-(--coque-controle) flex-wrap items-center gap-2">
         <MatterHeaderSlotView slot="timer" matter={matter} />
         <MatterHeaderSlotView slot="pin" matter={matter} />
@@ -92,14 +90,15 @@ const useMatterFields = (matter: Matter) =>
 function Title({ matter }: { matter: Matter }) {
   const title = useMatterFields(matter)("title");
   return (
-    <RecordText {...title} layout="title" required maxLength={TITLE_MAX_LENGTH} {...counterHelp(title.binding.value)} />
+    <RecordText
+      {...title}
+      layout="title"
+      required
+      maxLength={TITLE_MAX_LENGTH}
+      help={counterText(title.binding.value.length, TITLE_MAX_LENGTH)}
+    />
   );
 }
-
-const counterHelp = (value: string) => {
-  const counter = counterText(value.length, TITLE_MAX_LENGTH);
-  return counter === undefined ? {} : { help: counter };
-};
 
 /** What the header shows of a value, as listed or as stored on the matter. */
 type Value = Pick<Matter["status"], "id" | "label" | "color" | "active">;
@@ -120,49 +119,50 @@ function Values({ matter }: { matter: Matter }) {
     value: value.id,
     content: <StatusBadge color={value.color} label={value.label} inactive={!value.active} size="detail" />,
   });
-  const [below, setBelow] = useState<HTMLDivElement | null>(null);
   return (
-    <LineMessages value={below}>
-      <div className="mt-3 flex flex-wrap items-start gap-x-6 gap-y-4">
-        <div className="flex min-w-0 flex-col">
-          <span className="legende text-muted-foreground">{t("clients.stage.client")}</span>
-          <span className="corps flex min-h-9 flex-wrap items-center gap-2">
-            <Icon className={cn(ICON, "text-muted-foreground")} aria-hidden="true" />
-            <Link
-              to="/clients/$id"
-              params={{ id: client.id }}
-              className={cn("rounded-(--rayon-petit) wrap-anywhere text-marque-primaire underline", FOCUS_RING)}
-            >
-              {client.display_name}
-            </Link>
-            {client.stage === "prospect" && <PrimaryPill>{t("clients.stage.prospect")}</PrimaryPill>}
-            {client.archived_at !== null && <ArchivedPill feminine={false} />}
-          </span>
-        </div>
-        <div className="-mx-2 min-w-0">
-          <RecordSelect {...of("status_id")} layout="stacked" options={offered<Value>(statuses, status).map(badge)} />
-        </div>
-        <div className="-mx-2 min-w-0">
-          <RecordSelect
-            {...of("practice_area_id")}
-            layout="stacked"
-            clearable
-            options={offered<Value>(areas, area).map((value) => ({ value: value.id, content: value.label }))}
-          />
-        </div>
-        <div className="-mx-2 min-w-0">
-          <RecordText {...of("opened_date")} layout="stacked" required example={t("form.date.placeholder")} />
-        </div>
-        {closed_at !== null && (
-          <div className="flex flex-col">
-            <span className="legende text-muted-foreground">{t("matters.header.closed")}</span>
-            <span className="corps flex min-h-9 items-center tabular-nums">{formatDate(asUtcInstant(closed_at))}</span>
-          </div>
-        )}
+    <ValueLine>
+      <ReadColumn label={t("clients.stage.client")}>
+        <Icon className={cn(ICON, "text-muted-foreground")} aria-hidden="true" />
+        <Link
+          to="/clients/$id"
+          params={{ id: client.id }}
+          className={cn("rounded-(--rayon-petit) wrap-anywhere text-marque-primaire underline", FOCUS_RING)}
+        >
+          {client.display_name}
+        </Link>
+        {client.stage === "prospect" && <PrimaryPill>{t("clients.stage.prospect")}</PrimaryPill>}
+        {client.archived_at !== null && <ArchivedPill feminine={false} />}
+      </ReadColumn>
+      <div className="-mx-2 min-w-0">
+        <RecordSelect {...of("status_id")} layout="stacked" options={offered<Value>(statuses, status).map(badge)} />
       </div>
-      {/* The errors and notices of these fields; room above for « Enregistré ». */}
-      <div ref={setBelow} className="-mx-2 mt-5 flex flex-col gap-1 empty:hidden" />
-    </LineMessages>
+      <div className="-mx-2 min-w-0">
+        <RecordSelect
+          {...of("practice_area_id")}
+          layout="stacked"
+          clearable
+          options={offered<Value>(areas, area).map((value) => ({ value: value.id, content: value.label }))}
+        />
+      </div>
+      <div className="-mx-2 min-w-0">
+        <RecordText {...of("opened_date")} layout="stacked" required example={t("form.date.placeholder")} />
+      </div>
+      {closed_at !== null && (
+        <ReadColumn label={t("matters.header.closed")}>
+          <span className="tabular-nums">{formatDate(asUtcInstant(closed_at))}</span>
+        </ReadColumn>
+      )}
+    </ValueLine>
+  );
+}
+
+/** A value of the line that is only read. */
+function ReadColumn({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col">
+      <span className="legende text-muted-foreground">{label}</span>
+      <span className="corps flex min-h-9 flex-wrap items-center gap-2">{children}</span>
+    </div>
   );
 }
 

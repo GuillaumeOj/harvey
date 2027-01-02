@@ -8,6 +8,7 @@ import { DateField, QuickCreateModal, RefValuePicker, ShownError, TextField, toa
 import { t } from "@/i18n";
 import { appErrorOf } from "@/lib/errors";
 import { useRefList } from "@/lib/reference/useRefList";
+import { isReferenceTaken, TITLE_MAX_LENGTH } from "../matterFields";
 import { useReferencePreview } from "../queries";
 import { explainCreateMissing, useCreateMatter } from "../writes";
 import { ClientField } from "./ClientField";
@@ -22,7 +23,6 @@ import {
 import { ReferenceBlock } from "./ReferenceBlock";
 import { otherReference, type Refusal, referenceState, refusalOf } from "./reference";
 
-const TITLE_MAX_LENGTH = 200;
 const MODAL_TITLE = "empty.dossiers.action";
 
 export interface NewMatterModalProps {
@@ -95,8 +95,7 @@ export function NewMatterModal({ client: initialClient, onClose }: NewMatterModa
         focusLater(byArea ? "practice_area_id" : "reference");
         throw new ShownError();
       }
-      const appError = appErrorOf(error);
-      if (appError?.kind === "conflict" && appError.key === "matter.reference_taken") {
+      if (isReferenceTaken(error)) {
         form.setError("reference", { type: "server", message: "conflict.matter.reference_taken" });
         focusLater("reference");
         throw new ShownError();

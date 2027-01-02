@@ -67,6 +67,21 @@ export function RecordMenu({
   );
 }
 
+/** « Archiver » or « Restaurer », whichever applies. */
+export function ArchiveMenuItem({
+  archived,
+  archive,
+  restore,
+}: { archived: boolean } & ReturnType<typeof useArchiving>) {
+  return archived ? (
+    <DropdownMenuItem onSelect={() => void restore()}>{t("contacts.action.restore")}</DropdownMenuItem>
+  ) : (
+    <DropdownMenuItem onSelect={() => void archive().catch(toastError)}>
+      {t("contacts.action.archive")}
+    </DropdownMenuItem>
+  );
+}
+
 interface RecordActionsProps {
   kind: DeletableKind;
   id: string;
@@ -122,13 +137,7 @@ export function RecordActions({ kind, id, name, archived, deleteText = "contacts
   return (
     <>
       <RecordMenu label={t(actions)} triggerRef={triggerRef}>
-        {archived ? (
-          <DropdownMenuItem onSelect={() => void restore()}>{t("contacts.action.restore")}</DropdownMenuItem>
-        ) : (
-          <DropdownMenuItem onSelect={() => void archive().catch(toastError)}>
-            {t("contacts.action.archive")}
-          </DropdownMenuItem>
-        )}
+        <ArchiveMenuItem archived={archived} archive={archive} restore={restore} />
         <DropdownMenuSeparator />
         <DropdownMenuItem className="text-destructive" onSelect={() => setDialog("delete")}>
           {t("contacts.action.delete")}

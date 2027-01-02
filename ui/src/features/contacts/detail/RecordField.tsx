@@ -53,7 +53,7 @@ export interface RecordFieldProps {
   /** After the control, on its line. */
   aside?: ReactNode;
   /** A line under the control. */
-  help?: string;
+  help?: string | undefined;
   /**
    * `row` (default): the label on the left, as in a card. `stacked`: above the control, in a line of values. `title`:
    * the field of a page's heading, its label only said, its `help` shown while it is edited. The last two move nothing
@@ -63,11 +63,23 @@ export interface RecordFieldProps {
   children: (control: RecordControl) => ReactNode;
 }
 
+/** The line under a `ValueLine` where its `stacked` fields put their errors and notices. */
+const LineMessages = createContext<HTMLElement | null>(null);
+
 /**
- * Where the `stacked` fields of a line of values put their errors and notices: under the line, each on a full-width line
- * that starts with its field's name. Under the field itself they would widen its column or print over the next one.
+ * A line of `stacked` values. Their errors and notices go under it, each on a full-width line that starts with its
+ * field's name: under the field itself they would widen its column or print over the next one.
  */
-export const LineMessages = createContext<HTMLElement | null>(null);
+export function ValueLine({ children }: { children: ReactNode }) {
+  const [below, setBelow] = useState<HTMLDivElement | null>(null);
+  return (
+    <LineMessages value={below}>
+      <div className="mt-3 flex flex-wrap items-start gap-x-6 gap-y-4">{children}</div>
+      {/* Room above for « Enregistré ». */}
+      <div ref={setBelow} className="-mx-2 mt-5 flex flex-col gap-1 empty:hidden" />
+    </LineMessages>
+  );
+}
 
 export function RecordField({
   label,
@@ -149,20 +161,19 @@ export function RecordField({
           {aside}
         </div>
         {help !== undefined && layout !== "title" && helpLine}
-        {layout !== "stacked" && messages}
-        {layout === "stacked" &&
-          below &&
-          (notes || error !== undefined) &&
-          createPortal(
-            <div className="flex flex-col">
-              {/* Each message names its field: they are no longer next to it. */}
-              <p aria-hidden="true" className="legende px-2 text-muted-foreground">
-                {label}
-              </p>
-              {messages}
-            </div>,
-            below,
-          )}
+        {layout === "stacked" && below
+          ? (notes || error !== undefined) &&
+            createPortal(
+              <div className="flex flex-col">
+                {/* Each message names its field: they are no longer next to it. */}
+                <p aria-hidden="true" className="legende px-2 text-muted-foreground">
+                  {label}
+                </p>
+                {messages}
+              </div>,
+              below,
+            )
+          : messages}
       </div>
       {layout === "row" && <div className="flex h-9 items-center justify-end">{saved}</div>}
       {layout !== "row" && (

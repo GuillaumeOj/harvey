@@ -8,14 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Field, QuickCreateModal, ShownError, useAnnounce } from "@/components/ui-kit";
 import { useFieldControl } from "@/components/ui-kit/form/Field";
 import { t } from "@/i18n";
-import { appErrorOf } from "@/lib/errors";
-import { fieldsIdle } from "../../contacts/autosave/fieldAutosave";
 import { isStale } from "../../contacts/errors";
-import { detailKey, type Matter, scopeId } from "../../contacts/keys";
-import { inRecordScope } from "../../contacts/writes";
+import { detailKey, type Matter } from "../../contacts/keys";
+import { settledRecord } from "../../contacts/writes";
+import { isReferenceTaken, REFERENCE_MAX_LENGTH } from "../matterFields";
 import { matterRef, useMatterWrites } from "../writes";
 
-const MAX_LENGTH = 200;
 const TITLE = "matters.reference.edit_label";
 const schema = z.object({ reference: z.string().trim().min(1, "validation.matter.reference_required") });
 type Values = z.infer<typeof schema>;
@@ -30,7 +28,7 @@ function ReferenceInput() {
       autoFocus
       autoComplete="off"
       spellCheck={false}
-      maxLength={MAX_LENGTH}
+      maxLength={REFERENCE_MAX_LENGTH}
       className="mono selection:bg-marque-primaire-teinte-appuye selection:text-foreground"
       // Selected: the usual change is to type another one.
       onFocus={(event) => event.target.select()}
@@ -66,16 +64,13 @@ export function ReferenceDialog({ matter, opener, onClose }: ReferenceDialogProp
     if (reference === base.reference) return;
     // A field just changed may still be saving: its save is no change made elsewhere.
     const ref = matterRef(matter.id);
-    await fieldsIdle(scopeId(ref));
-    await inRecordScope(client, ref, async () => {});
-    const stored = client.getQueryData<Matter>(detailKey(ref));
+    const stored = await settledRecord(client, ref);
     const version = stored?.reference === base.reference ? stored.updated_at : base.updated_at;
     const saved = await update({ reference }, version).catch((error) => {
       // The record has been read again: the next « Enregistrer » rests on it, and keeps what was typed.
       const reread = isStale(error) && client.getQueryData<Matter>(detailKey(ref));
       if (reread) setBase(reread);
-      const refused = appErrorOf(error);
-      if (refused?.kind !== "conflict" || refused.key !== "matter.reference_taken") throw error;
+      if (!isReferenceTaken(error)) throw error;
       form.setError("reference", { type: "server", message: "conflict.matter.reference_taken" });
       setTimeout(() => form.setFocus("reference"), 0);
       throw new ShownError();

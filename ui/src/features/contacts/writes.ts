@@ -8,6 +8,7 @@ import { useCallback, useMemo } from "react";
 import { IpcError } from "@/lib/ipc";
 import { refValueKeys } from "@/lib/reference/useRefList";
 import { API, type Creates, type Patches, REMOVE } from "./api";
+import { fieldsIdle } from "./autosave/fieldAutosave";
 import { isNotFound, isStale, retryStale } from "./errors";
 import { forget, isGone, markGone, unmarkGone } from "./gone";
 import { type DeletableEntity, detailKey, type RecordEntity, type RecordRef, type Records, scopeId } from "./keys";
@@ -22,6 +23,17 @@ export function inScope<T>(client: QueryClient, scope: string | null, write: () 
       ...(scope !== null && { scope: { id: scope } }),
     })
     .execute();
+}
+
+/** The cached record once the writes already asked for have ended, for an action that must follow them. */
+export async function settledRecord<E extends RecordEntity>(
+  client: QueryClient,
+  ref: RecordRef<E>,
+): Promise<Records[E] | undefined> {
+  // A field changed again during its save is only sent after it.
+  await fieldsIdle(scopeId(ref));
+  await inRecordScope(client, ref, async () => {});
+  return client.getQueryData<Records[E]>(detailKey(ref));
 }
 
 /**
