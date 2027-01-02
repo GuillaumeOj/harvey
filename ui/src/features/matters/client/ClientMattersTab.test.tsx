@@ -52,7 +52,7 @@ function addMatters() {
   );
 }
 
-const show = () => renderContactsApp("/clients/k1/dossiers");
+const show = (options?: { settled: boolean }) => renderContactsApp("/clients/k1/dossiers", options);
 const group = (name: string) => within(screen.getByRole("list", { name }));
 const references = (name: string) =>
   group(name)
@@ -160,7 +160,7 @@ describe("the « Dossiers » tab", () => {
   it("says that the list cannot be read, and retries", async () => {
     addMatters();
     app.matters.fail("matter_list");
-    const { user } = await show();
+    const { user } = await show({ settled: true });
     expect(await screen.findByText("Impossible de charger la liste")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Réessayer" }));
     expect(await screen.findByRole("list", { name: "Ouverts" })).toBeInTheDocument();
@@ -169,7 +169,7 @@ describe("the « Dossiers » tab", () => {
 
   it("does not lose the focus when a retry fails again", async () => {
     app.matters.fail("matter_list");
-    const { user } = await show();
+    const { user } = await show({ settled: true });
     await screen.findByText("Impossible de charger la liste");
     app.matters.fail("matter_list");
     await user.click(screen.getByRole("button", { name: "Réessayer" }));
