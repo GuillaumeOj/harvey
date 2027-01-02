@@ -4,12 +4,11 @@
 mod common;
 
 use common::*;
+use harvey_db::DbError;
 use harvey_db::id::Id;
-use harvey_db::migrate::{MigrationOutcome, NoopHooks, run, testing};
 use harvey_db::repos::client::{self as clients, Owner};
 use harvey_db::repos::matter::{self as matters, MatterRow};
 use harvey_db::repos::{person as persons, ref_value as ref_values};
-use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
 use sqlx::SqliteConnection;
 
 /// A client and one value of each list a matter uses.
@@ -69,31 +68,7 @@ async fn creates_the_table_from_empty_and_from_schema_v10() {
         }
     }
 
-    let empty = tempfile::tempdir().unwrap();
-    let db = open_app(empty.path(), LATEST_SCHEMA_VERSION).await;
-    run(&db, &NoopHooks).await.unwrap();
-    db.close().await;
-
-    let released = tempfile::tempdir().unwrap();
-    let db = testing::migrated_to(data_dir(released.path()), 10, MIGRATIONS)
-        .await
-        .unwrap();
-    assert_eq!(
-        run(&db, &NoopHooks).await.unwrap(),
-        MigrationOutcome::Migrated {
-            from: 10,
-            to: LATEST_SCHEMA_VERSION,
-            applied: (11..=LATEST_SCHEMA_VERSION).collect()
-        }
-    );
-    db.close().await;
-
-    for root in [empty.path(), released.path()] {
-        let (_, names) = observe(root).await;
-        for name in &expected {
-            assert!(names.contains(name), "{name} in {names:?}");
-        }
-    }
+    assert_created_since(10, &expected).await;
 }
 
 #[tokio::test]

@@ -151,6 +151,9 @@ mod tests {
     const READ: MatterGetOptions = MatterGetOptions {
         record_recent: false,
     };
+    const OPENING: MatterGetOptions = MatterGetOptions {
+        record_recent: true,
+    };
 
     async fn create(f: &Fixture, client_id: Id, title: &str) -> Result<Matter, AppError> {
         let input = json!({ "client_id": client_id, "title": title });
@@ -289,8 +292,7 @@ mod tests {
         let client_id = client(&f).await;
         let first = create(&f, client_id, "Divorce").await.unwrap();
         let second = create(&f, client_id, "Bail").await.unwrap();
-        let opening = parse(json!({ "record_recent": true }));
-        let opened = matter_get(f.startup(), first.id, opening).await.unwrap();
+        let opened = matter_get(f.startup(), first.id, OPENING).await.unwrap();
         assert!(opened == first);
         let pinned = matter_pin(f.startup(), second.id).await.unwrap();
         assert!(pinned.pinned);
@@ -320,10 +322,7 @@ mod tests {
         let id = create(&f, client_id, "Divorce").await.unwrap().id;
         let seen = f.events_for(&["matter"]).await.len();
         matter_pin(f.startup(), id).await.unwrap();
-        let options = MatterGetOptions {
-            record_recent: true,
-        };
-        matter_get(f.startup(), id, options).await.unwrap();
+        matter_get(f.startup(), id, OPENING).await.unwrap();
         let events = f
             .events_after(seen, &["pinned_matter", "recent_matter"])
             .await;

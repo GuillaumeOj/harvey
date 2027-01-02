@@ -113,9 +113,9 @@ impl World {
 }
 
 /// `(what, matter)` of each row.
-fn summary(log: &[Log]) -> Vec<(&str, &str)> {
+fn summary(log: &[Log]) -> Vec<(&str, Id)> {
     log.iter()
-        .map(|row| (row.what.as_str(), row.id.as_str()))
+        .map(|row| (row.what.as_str(), row.id.parse().unwrap()))
         .collect()
 }
 
@@ -143,10 +143,7 @@ async fn pin_adds_last_and_twice_writes_once() {
     let log = w.since(skip).await;
     assert_eq!(
         summary(&log),
-        [
-            ("pinned_matter create", a.to_string().as_str()),
-            ("pinned_matter create", b.to_string().as_str()),
-        ]
+        [("pinned_matter create", a), ("pinned_matter create", b),]
     );
     assert_eq!(log[0].before, None);
     let user = harvey_db::id::SEEDED_USER_ID.to_string();
@@ -174,10 +171,7 @@ async fn unpin_closes_the_gap_and_twice_writes_once() {
     let log = w.since(skip).await;
     assert_eq!(
         summary(&log),
-        [
-            ("pinned_matter delete", b.to_string().as_str()),
-            ("pinned_matter update", c.to_string().as_str()),
-        ]
+        [("pinned_matter delete", b), ("pinned_matter update", c),]
     );
     assert_eq!(log[0].before.as_ref().unwrap()["position"], 1);
     assert_eq!(log[0].after, None);
@@ -233,10 +227,7 @@ async fn reorder_takes_every_pin_exactly_once() {
     assert_eq!(w.pins().await, positions(&[b, a, c]));
     assert_eq!(
         summary(&w.since(skip).await),
-        [
-            ("pinned_matter update", b.to_string().as_str()),
-            ("pinned_matter update", a.to_string().as_str()),
-        ]
+        [("pinned_matter update", b), ("pinned_matter update", a),]
     );
 }
 
@@ -252,12 +243,11 @@ async fn touch_keeps_the_latest_instant() {
         assert_eq!(w.recents().await, [(matter.id, minute(want))]);
     }
     let log = w.since(skip).await;
-    let id = matter.id.to_string();
     assert_eq!(
         summary(&log),
         [
-            ("recent_matter touch", id.as_str()),
-            ("recent_matter touch", id.as_str())
+            ("recent_matter touch", matter.id),
+            ("recent_matter touch", matter.id)
         ]
     );
     assert_eq!(log[0].before, None);
@@ -298,8 +288,8 @@ async fn twenty_recents_are_kept() {
     assert_eq!(
         summary(&log),
         [
-            ("recent_matter touch", ids[20].to_string().as_str()),
-            ("recent_matter delete", ids[0].to_string().as_str()),
+            ("recent_matter touch", ids[20]),
+            ("recent_matter delete", ids[0]),
         ]
     );
     assert_eq!(
@@ -492,15 +482,14 @@ async fn an_archive_unpins_and_forgets() {
     assert_eq!(w.pins().await, positions(&[b, c]));
     assert_eq!(w.recents().await, [(b, minute(1))]);
     let log = w.since(skip).await;
-    let (first, second, third) = (a.to_string(), b.to_string(), c.to_string());
     assert_eq!(
         summary(&log),
         [
-            ("matter archive", first.as_str()),
-            ("pinned_matter delete", first.as_str()),
-            ("pinned_matter update", second.as_str()),
-            ("pinned_matter update", third.as_str()),
-            ("recent_matter delete", first.as_str()),
+            ("matter archive", a),
+            ("pinned_matter delete", a),
+            ("pinned_matter update", b),
+            ("pinned_matter update", c),
+            ("recent_matter delete", a),
         ]
     );
 

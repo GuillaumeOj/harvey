@@ -4,14 +4,13 @@
 mod common;
 
 use common::*;
+use harvey_db::DbError;
 use harvey_db::id::Id;
-use harvey_db::migrate::{MigrationOutcome, NoopHooks, run, testing};
 use harvey_db::repos::matter::{self as matters, MatterRow};
 use harvey_db::repos::matter_party::{
     self as repo, MatterPartyRow, Owner, PartyNameRow, PartyOwner,
 };
 use harvey_db::repos::{company as companies, person as persons};
-use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
 use sqlx::SqliteConnection;
 
 /// A matter, a person, a company and a party role.
@@ -103,31 +102,7 @@ async fn creates_the_table_from_empty_and_from_schema_v12() {
         "trg_matter_party_role_id_list_update",
     ];
 
-    let empty = tempfile::tempdir().unwrap();
-    let db = open_app(empty.path(), LATEST_SCHEMA_VERSION).await;
-    run(&db, &NoopHooks).await.unwrap();
-    db.close().await;
-
-    let released = tempfile::tempdir().unwrap();
-    let db = testing::migrated_to(data_dir(released.path()), 12, MIGRATIONS)
-        .await
-        .unwrap();
-    assert_eq!(
-        run(&db, &NoopHooks).await.unwrap(),
-        MigrationOutcome::Migrated {
-            from: 12,
-            to: LATEST_SCHEMA_VERSION,
-            applied: (13..=LATEST_SCHEMA_VERSION).collect()
-        }
-    );
-    db.close().await;
-
-    for root in [empty.path(), released.path()] {
-        let (_, names) = observe(root).await;
-        for name in expected {
-            assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
-        }
-    }
+    assert_created_since(12, &expected).await;
 }
 
 #[tokio::test]

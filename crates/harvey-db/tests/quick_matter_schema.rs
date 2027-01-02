@@ -4,14 +4,13 @@
 mod common;
 
 use common::*;
+use harvey_db::DbError;
 use harvey_db::id::{Id, SEEDED_USER_ID};
-use harvey_db::migrate::{MigrationOutcome, NoopHooks, run, testing};
 use harvey_db::repos::client::Owner;
 use harvey_db::repos::matter::{self as matters, MatterRow};
 use harvey_db::repos::person::PersonRow;
 use harvey_db::repos::quick_matter::{self as repo, PinnedMatterRow, RecentMatterRow};
 use harvey_db::repos::{company as companies, person as persons};
-use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
 use sqlx::SqliteConnection;
 
 const LATER: &str = "2026-02-01T00:00:00.000Z";
@@ -58,35 +57,15 @@ fn recent(matter_id: Id, last_used_at: &str) -> RecentMatterRow {
 
 #[tokio::test]
 async fn creates_the_tables_from_empty_and_from_schema_v14() {
-    let empty = tempfile::tempdir().unwrap();
-    let db = open_app(empty.path(), LATEST_SCHEMA_VERSION).await;
-    run(&db, &NoopHooks).await.unwrap();
-    db.close().await;
-
-    let released = tempfile::tempdir().unwrap();
-    let db = testing::migrated_to(data_dir(released.path()), 14, MIGRATIONS)
-        .await
-        .unwrap();
-    assert_eq!(
-        run(&db, &NoopHooks).await.unwrap(),
-        MigrationOutcome::Migrated {
-            from: 14,
-            to: LATEST_SCHEMA_VERSION,
-            applied: (15..=LATEST_SCHEMA_VERSION).collect()
-        }
-    );
-    db.close().await;
-
-    for root in [empty.path(), released.path()] {
-        let (_, names) = observe(root).await;
-        for name in [
+    assert_created_since(
+        14,
+        &[
             "pinned_matter",
             "recent_matter",
             "ix_recent_matter_last_used_at",
-        ] {
-            assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
-        }
-    }
+        ],
+    )
+    .await;
 }
 
 #[tokio::test]

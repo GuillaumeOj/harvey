@@ -17,6 +17,7 @@ use super::service::{MatterService, NOT_FOUND, complete};
 use super::{Matter, PINNED_MATTER, RECENT_MATTER};
 use crate::contacts::shared::{NOTHING_TO_DO, display_name, or_unchanged};
 use crate::fields::invalid;
+use crate::order::in_order;
 use crate::{Action, Change, CoreError, Id, UtcInstant, WriteTx, redacted_debug};
 
 /// How many recent matters are kept.
@@ -151,7 +152,7 @@ impl MatterService {
             .write(|tx| {
                 Box::pin(async move {
                     let pins = repo::pins(tx.conn()).await?;
-                    let pins = in_order(&pins, ids)
+                    let pins = in_order(pins, |pin| pin.matter_id, ids)
                         .ok_or_else(|| invalid("ids", "matter.pins_mismatch"))?;
                     if renumber(tx, pins).await? {
                         Ok(())
@@ -338,17 +339,6 @@ async fn renumber(tx: &mut WriteTx<'_>, pins: Vec<PinnedMatterRow>) -> Result<bo
         moved = true;
     }
     Ok(moved)
-}
-
-/// `pins` in the order of `ids`; `None` unless `ids` holds each of them exactly once.
-fn in_order(pins: &[PinnedMatterRow], ids: &[Id]) -> Option<Vec<PinnedMatterRow>> {
-    // Of one length, and every pin is in `ids`: no id is left for a repeated or a foreign one.
-    if ids.len() != pins.len() || !pins.iter().all(|pin| ids.contains(&pin.matter_id)) {
-        return None;
-    }
-    ids.iter()
-        .map(|id| pins.iter().find(|pin| pin.matter_id == *id).cloned())
-        .collect()
 }
 
 /// Takes `recent` out of the recent matters.
