@@ -11,6 +11,7 @@
       "!brand/generated",
       "!brand/icon",
       "!brand/empty-states/*.svg",
+      "!brand/glyphs/*.svg",
       "!**/dist",
       "!**/coverage",
       "!**/node_modules",
