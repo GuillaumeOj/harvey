@@ -1,10 +1,9 @@
 // The numbering of the matters: the step of the first run (main window), and Réglages › Numérotation (settings window).
 
-import { $, browser } from "@wdio/globals";
 import { byRole, byRoleLabelledBy, byText, within } from "../../support/selectors.ts";
 import { chooseOption } from "./fields.ts";
 import { label } from "./labels.ts";
-import { check, fillControl, gone, press, shown } from "./ui.ts";
+import { check, checked, fillControl, gone, press, shown } from "./ui.ts";
 
 export type Preset = "year" | "short_year" | "area_year";
 
@@ -14,18 +13,10 @@ const radio = (preset: Preset) => byRoleLabelledBy("radio", label(`numbering.pre
 // ---- The first run ----------------------------------------------------------------------------------------------
 
 /** Selects the preset; `continueStep` saves it. */
-export async function pickOnboardingPreset(preset: Preset): Promise<void> {
-  await press(radio(preset));
-  await onboardingPresetShown(preset);
-}
+export const pickOnboardingPreset = (preset: Preset) => check(radio(preset));
 
 /** The preset is the one selected. */
-export async function onboardingPresetShown(preset: Preset): Promise<void> {
-  await shown(radio(preset));
-  await browser.waitUntil(() => $(radio(preset)).isSelected(), {
-    timeoutMsg: `the preset « ${preset} » is not the one selected`,
-  });
-}
+export const onboardingPresetShown = (preset: Preset) => checked(radio(preset));
 
 // ---- Réglages › Numérotation ------------------------------------------------------------------------------------
 
@@ -35,7 +26,7 @@ const APPLY = byRole("button", label("settings.numbering.next.apply"));
 
 /** The card of the preset is the one selected, and nothing is left to save: « Annuler les modifications » is gone. */
 export async function presetShown(preset: Preset): Promise<void> {
-  await shown(`${radio(preset)}[@aria-checked="true"]`);
+  await checked(radio(preset));
   await gone(byRole("button", label("settings.numbering.cancel")));
 }
 

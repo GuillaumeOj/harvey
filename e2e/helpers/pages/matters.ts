@@ -2,8 +2,9 @@
 // and `summary.ts`.
 
 import { browser } from "@wdio/globals";
-import { byRole, byRoleLabelledBy, byRoleShowing, byText, within } from "../../support/selectors.ts";
+import { byPageTitle, byRole, byRoleLabelledBy, byText, within } from "../../support/selectors.ts";
 import { invoke } from "../ipc.ts";
+import { openRow } from "./data-table.ts";
 import { chooseOption, optionShown, searchAndChoose } from "./fields.ts";
 import { label } from "./labels.ts";
 import { ADD_PARTY } from "./parties.ts";
@@ -46,10 +47,8 @@ export async function newMatter({ client, title, area, reference }: NewMatter): 
 /** From anywhere, through the list. */
 export async function openMatter(title: string): Promise<void> {
   await goTo("nav.dossiers");
-  await press(byRoleShowing("row", title));
-  await recordPageShown("dossiers");
-  // Not `byPageTitle`: this `h1` holds a field, and has its name in `aria-label`.
-  await shown(byRole("heading", title));
+  await openRow(title);
+  await shown(byPageTitle(title));
 }
 
 interface MatterHeader {

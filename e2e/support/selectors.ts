@@ -68,7 +68,7 @@ export function byRoleShowing(role: string, ...texts: readonly string[]): string
 
 /** The title of a page, its only `h1`. The headings of its cards can have the name of another page (« Sociétés »). */
 export function byPageTitle(title: string): string {
-  return `//h1[normalize-space(.)=${xpathLiteral(title)}]`;
+  return `//h1[${NAME}=${xpathLiteral(title)}]`;
 }
 
 /** The control of a `<label>`. A label may go on with a mark, e.g. « (facultatif) ». */

@@ -45,6 +45,8 @@ export async function partyShown(party: Party): Promise<void> {
   const procedure = [
     party.court,
     party.caseNumber && label("matters.party.case_number_line", { number: party.caseNumber }),
-  ].filter(Boolean);
-  await shown(byRoleShowing("listitem", name, party.role, ...(procedure.length > 0 ? [procedure.join(" · ")] : [])));
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  await shown(byRoleShowing("listitem", name, party.role, ...(procedure ? [procedure] : [])));
 }

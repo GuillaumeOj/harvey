@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
 import { createPacer } from "../../ui/e2e-pages/latency/pace.ts";
 import { currentApp } from "../support/app.ts";
-import { navigateAndWait } from "../support/document.ts";
+import { navigateAndWait, withScriptTimeout } from "../support/document.ts";
 import { byRole } from "../support/selectors.ts";
 
 const PAGE = "tauri://localhost/e2e-pages/long-note.html";
@@ -106,13 +106,9 @@ async function sendKeys(text: string): Promise<void> {
 
 /** The fallback, in the page: one script for the whole text, so the script timeout is raised for this call only. */
 async function insertProgrammatically(text: string): Promise<void> {
-  const { script } = await browser.getTimeouts();
-  await browser.setTimeout({ script: INSERT_TIMEOUT_MS });
-  try {
+  await withScriptTimeout(INSERT_TIMEOUT_MS, async () => {
     await browser.execute(async (t, cadence) => window.__harveyLatency?.insert(t, cadence), text, CADENCE_MS);
-  } finally {
-    await browser.setTimeout({ script: script ?? 30_000 });
-  }
+  });
 }
 
 /**

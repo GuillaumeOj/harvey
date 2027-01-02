@@ -8,7 +8,4 @@ interface NewMatter {
 }
 
 /** The main window is the current one. The matter has the default status, and the next reference. */
-export async function createMatter(input: NewMatter): Promise<{ id: string; reference: string }> {
-  const { id, reference } = await invoke<{ id: string; reference: string }>("matter_create", { input });
-  return { id, reference };
-}
+export const createMatter = (input: NewMatter) => invoke<{ id: string; reference: string }>("matter_create", { input });
