@@ -8,7 +8,7 @@ let server: FakeMatters;
 beforeEach(() => {
   server = new FakeMatters();
   server.add(
-    matter({ id: "old", reference: "2025-0009", archived_at: "2026-01-01" }),
+    matter({ id: "old", reference: "2025-0009", archived_at: "2026-01-01T09:00:00.000Z" }),
     matter(),
     matter({ id: "other", title: "Succession Petit" }),
   );

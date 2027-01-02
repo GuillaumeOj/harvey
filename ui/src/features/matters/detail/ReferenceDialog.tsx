@@ -10,6 +10,7 @@ import { useFieldControl } from "@/components/ui-kit/form/Field";
 import { t } from "@/i18n";
 import { appErrorOf } from "@/lib/errors";
 import { fieldsIdle } from "../../contacts/autosave/fieldAutosave";
+import { isStale } from "../../contacts/errors";
 import { detailKey, type Matter, scopeId } from "../../contacts/keys";
 import { inRecordScope } from "../../contacts/writes";
 import { matterRef, useMatterWrites } from "../writes";
@@ -70,6 +71,9 @@ export function ReferenceDialog({ matter, opener, onClose }: ReferenceDialogProp
     const stored = client.getQueryData<Matter>(detailKey(ref));
     const version = stored?.reference === base.reference ? stored.updated_at : base.updated_at;
     const saved = await update({ reference }, version).catch((error) => {
+      // The record has been read again: the next « Enregistrer » rests on it, and keeps what was typed.
+      const reread = isStale(error) && client.getQueryData<Matter>(detailKey(ref));
+      if (reread) setBase(reread);
       const refused = appErrorOf(error);
       if (refused?.kind !== "conflict" || refused.key !== "matter.reference_taken") throw error;
       form.setError("reference", { type: "server", message: "conflict.matter.reference_taken" });

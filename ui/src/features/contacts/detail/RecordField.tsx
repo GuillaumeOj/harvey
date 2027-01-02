@@ -47,7 +47,8 @@ export interface RecordFieldProps {
   help?: string;
   /**
    * `row` (default): the label on the left, as in a card. `stacked`: above the control, in a line of values. `title`:
-   * the field of a page's heading, its label only said.
+   * the field of a page's heading, its label only said, its `help` shown while it is edited. The last two move nothing
+   * around them when they save.
    */
   layout?: "row" | "stacked" | "title";
   children: (control: RecordControl) => ReactNode;
@@ -73,35 +74,51 @@ export function RecordField({
     .join(" ");
   const state = error !== undefined ? line.error : note === "conflict" ? line.conflict : line.hover;
   const saved = <SaveFeedback state={feedback} savingLabel={t("firm.saving")} savedLabel={t("settings.saved")} />;
+  const helpLine = (
+    <p
+      id={helpId}
+      className={cn(
+        "text-[0.75rem]/[1rem] text-muted-foreground",
+        layout === "title" ? "hidden group-focus-within:block" : "px-2 pb-1",
+      )}
+    >
+      {help}
+    </p>
+  );
+  const messages = (
+    <>
+      {notes && <div className="px-2 pb-1">{notes.content}</div>}
+      {error !== undefined && (
+        <p id={errorId} role="alert" className="corps flex items-start gap-1 px-2 pb-1 text-destructive">
+          <CircleAlert className={cn(ICON_14, "mt-0.5")} aria-hidden="true" />
+          <span>
+            <span className="sr-only">{t("form.error_prefix")} </span>
+            {error}
+          </span>
+        </p>
+      )}
+    </>
+  );
   return (
     <div
       className={cn(
         layout === "row" &&
           "grid grid-cols-[minmax(0,1fr)_7.5rem] gap-x-2 @lg:grid-cols-[10.5rem_minmax(0,1fr)_7.5rem]",
-        layout !== "row" && "flex min-w-0 flex-col",
-        layout === "title" && "w-full",
+        layout !== "row" && "relative flex min-w-0 flex-col",
+        layout === "title" && "group w-full",
       )}
     >
-      {layout === "stacked" ? (
-        // « Enregistré » is beside the label: nothing moves when it shows.
-        <div className="flex items-center gap-2 px-2">
-          <label htmlFor={id} className="legende text-muted-foreground">
-            {label}
-          </label>
-          <span className="ml-auto">{saved}</span>
-        </div>
-      ) : (
-        <label
-          htmlFor={id}
-          className={cn(
-            layout === "title"
-              ? "sr-only"
-              : "corps col-span-2 px-2 pt-1 text-muted-foreground @lg:col-span-1 @lg:px-0 @lg:pt-[0.5625rem]",
-          )}
-        >
-          {label}
-        </label>
-      )}
+      <label
+        htmlFor={id}
+        className={cn(
+          layout === "row" &&
+            "corps col-span-2 px-2 pt-1 text-muted-foreground @lg:col-span-1 @lg:px-0 @lg:pt-[0.5625rem]",
+          layout === "stacked" && "legende px-2 text-muted-foreground",
+          layout === "title" && "sr-only",
+        )}
+      >
+        {label}
+      </label>
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <div className={cn("w-full min-w-0", width)}>
@@ -115,24 +132,29 @@ export function RecordField({
           </div>
           {aside}
         </div>
-        {help !== undefined && (
-          <p id={helpId} className="px-2 pb-1 text-[0.75rem]/[1rem] text-muted-foreground">
-            {help}
-          </p>
-        )}
-        {notes && <div className="px-2 pb-1">{notes.content}</div>}
-        {error !== undefined && (
-          <p id={errorId} role="alert" className="corps flex items-start gap-1 px-2 pb-1 text-destructive">
-            <CircleAlert className={cn(ICON_14, "mt-0.5")} aria-hidden="true" />
-            <span>
-              <span className="sr-only">{t("form.error_prefix")} </span>
-              {error}
-            </span>
-          </p>
+        {help !== undefined && layout !== "title" && helpLine}
+        {layout === "stacked" ? (
+          // No width of their own, so that a message does not widen its column: it runs over the free room beside.
+          <div className="w-0 min-w-full">
+            <div className="flex w-56 flex-col gap-1">{messages}</div>
+          </div>
+        ) : (
+          messages
         )}
       </div>
       {layout === "row" && <div className="flex h-9 items-center justify-end">{saved}</div>}
-      {layout === "title" && <div className="flex justify-end px-2 empty:hidden">{saved}</div>}
+      {layout !== "row" && (
+        // Under the field and out of the flow: nothing moves when it shows.
+        <div
+          className={cn(
+            "pointer-events-none absolute top-full flex items-center gap-3 whitespace-nowrap",
+            layout === "title" ? "right-2" : "left-2",
+          )}
+        >
+          {layout === "title" && help !== undefined && helpLine}
+          {saved}
+        </div>
+      )}
     </div>
   );
 }

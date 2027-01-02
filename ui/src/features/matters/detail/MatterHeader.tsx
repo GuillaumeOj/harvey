@@ -6,10 +6,10 @@ import { StatusBadge, useAnnounce } from "@/components/ui-kit";
 import { counterText } from "@/components/ui-kit/form/TextField";
 import { t } from "@/i18n";
 import { FOCUS_RING, ICON } from "@/lib/controlClasses";
-import { asLocalDate, formatDate } from "@/lib/format";
+import { asUtcInstant, formatDate } from "@/lib/format";
 import { useRefList } from "@/lib/reference/useRefList";
 import { cn } from "@/lib/utils";
-import { ArchivedPill } from "../../contacts/detail/pills";
+import { ArchivedPill, PrimaryPill } from "../../contacts/detail/pills";
 import { RecordSelect, RecordText, useRecordFields } from "../../contacts/detail/RecordField";
 import type { RecordHeader } from "../../contacts/detail/RecordFrame";
 import type { Matter } from "../../contacts/keys";
@@ -121,7 +121,7 @@ function Values({ matter }: { matter: Matter }) {
     content: <StatusBadge color={value.color} label={value.label} inactive={!value.active} size="detail" />,
   });
   return (
-    <div className="mt-3 flex flex-wrap items-start gap-x-6 gap-y-3">
+    <div className="mt-3 flex flex-wrap items-start gap-x-6 gap-y-4">
       <div className="flex min-w-0 flex-col">
         <span className="legende text-muted-foreground">{t("clients.stage.client")}</span>
         <span className="corps flex min-h-9 flex-wrap items-center gap-2">
@@ -133,11 +133,7 @@ function Values({ matter }: { matter: Matter }) {
           >
             {client.display_name}
           </Link>
-          {client.stage === "prospect" && (
-            <span className="etiquette inline-flex h-5 items-center rounded-full border border-surface-bordure-controle px-2 text-muted-foreground">
-              {t("clients.stage.prospect")}
-            </span>
-          )}
+          {client.stage === "prospect" && <PrimaryPill>{t("clients.stage.prospect")}</PrimaryPill>}
           {client.archived_at !== null && <ArchivedPill feminine={false} />}
         </span>
       </div>
@@ -158,7 +154,7 @@ function Values({ matter }: { matter: Matter }) {
       {closed_at !== null && (
         <div className="flex flex-col">
           <span className="legende text-muted-foreground">{t("matters.header.closed")}</span>
-          <span className="corps flex min-h-9 items-center tabular-nums">{formatDate(asLocalDate(closed_at))}</span>
+          <span className="corps flex min-h-9 items-center tabular-nums">{formatDate(asUtcInstant(closed_at))}</span>
         </div>
       )}
     </div>
@@ -173,7 +169,7 @@ function useClosingAnnouncement(closedAt: string | null) {
     const before = previous.current;
     previous.current = closedAt;
     if (before === null && closedAt !== null) {
-      announce(t("matters.announce.closed", { date: formatDate(asLocalDate(closedAt)) }));
+      announce(t("matters.announce.closed", { date: formatDate(asUtcInstant(closedAt)) }));
     } else if (before !== null && closedAt === null) announce(t("matters.announce.reopened"));
   }, [closedAt, announce]);
 }

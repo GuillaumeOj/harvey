@@ -170,7 +170,7 @@ export class FakeMatters extends FakeBackend {
       ...texts,
       ...(status_id && {
         status: refTag(status_id, closed ? "closed" : "open"),
-        closed_at: closed ? (record.closed_at ?? "2027-01-12") : null,
+        closed_at: closed ? (record.closed_at ?? "2027-01-12T09:30:00.000Z") : null,
       }),
       ...(practice_area_id !== undefined && { practice_area: practice_area_id ? areaTag(practice_area_id) : null }),
       ...(summary !== undefined && { summary: (summary.length > 0 ? summary : null) as Matter["summary"] }),

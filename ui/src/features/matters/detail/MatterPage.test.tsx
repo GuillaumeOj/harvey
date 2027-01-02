@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import type userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -90,7 +90,13 @@ describe("the header", () => {
 
   it("marks a prospect and an archived client", async () => {
     app.matters.change("m1", {
-      client: { id: "k1", stage: "prospect", kind: "person", display_name: "Claire", archived_at: "2026-01-01" },
+      client: {
+        id: "k1",
+        stage: "prospect",
+        kind: "person",
+        display_name: "Claire",
+        archived_at: "2026-01-01T09:00:00.000Z",
+      },
     });
     await open();
     expect(screen.getByText("Prospect", { selector: "span" })).toBeInTheDocument();
@@ -154,10 +160,21 @@ describe("the header", () => {
   });
 
   it("says nothing of a matter opened closed", async () => {
-    app.matters.change("m1", { closed_at: "2027-01-12" });
+    app.matters.change("m1", { closed_at: "2027-01-12T09:30:00.000Z" });
     await open();
     expect(screen.getByText("12/01/2027")).toBeInTheDocument();
     expect(screen.queryByText(/Dossier clos le/)).not.toBeInTheDocument();
+  });
+
+  it("shows the local day of a closing near midnight", async () => {
+    // Whatever the zone but UTC, one of the two falls on another day than in the instant.
+    for (const instant of ["2027-01-12T23:30:00.000Z", "2027-01-12T00:30:00.000Z"]) {
+      app.matters.change("m1", { closed_at: instant });
+      await open();
+      const day = new Date(instant).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
+      expect(screen.getByText("Clos le").parentElement).toHaveTextContent(day);
+      cleanup();
+    }
   });
 
   it("overwrites nothing changed elsewhere", async () => {
@@ -232,17 +249,33 @@ describe("the « … » menu", () => {
     expect(updates()).toEqual([]);
   });
 
-  it("does not write over a reference changed elsewhere", async () => {
+  it("does not write over a reference changed elsewhere, then saves what was typed when asked again", async () => {
     const { user } = await open();
     await menu(user, "Modifier la référence…");
     const dialog = await screen.findByRole("dialog");
-    await waitFor(() => expect(within(dialog).getByRole("textbox")).toHaveFocus());
+    const input = within(dialog).getByRole("textbox");
+    await waitFor(() => expect(input).toHaveFocus());
     await user.keyboard("MIEN");
     app.matters.change("m1", { reference: "AILLEURS" });
     await user.keyboard("{Enter}");
     expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
     expect(stored().reference).toBe("AILLEURS");
-    expect(within(dialog).getByRole("textbox")).toHaveValue("MIEN");
+    expect(input).toHaveValue("MIEN");
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(stored().reference).toBe("MIEN");
+  });
+
+  it("takes a reference changed elsewhere into an untouched field, and saves the next one", async () => {
+    const { user } = await open();
+    await menu(user, "Modifier la référence…");
+    const input = within(await screen.findByRole("dialog")).getByRole("textbox");
+    app.matters.change("m1", { reference: "AILLEURS" });
+    await changed();
+    await waitFor(() => expect(input).toHaveValue("AILLEURS"));
+    await user.clear(input);
+    await user.type(input, "B-2{Enter}");
+    await waitFor(() => expect(stored().reference).toBe("B-2"));
   });
 });
 
