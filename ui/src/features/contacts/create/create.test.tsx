@@ -349,9 +349,10 @@ describe.each([PERSON, COMPANY])("the duplicate warning of « $title »", (c) =>
     await user.keyboard("{Enter}");
     await inDialog().findByRole("button", { name: "Création…" });
     expect(await openButton()).toBeInTheDocument();
-    await act(async () => failure.reject({ kind: "storage" }));
+    failure.reject({ kind: "storage" });
     expect(await inDialog().findByRole("alert")).toBeInTheDocument();
-    expect(button("Créer quand même")).toBeInTheDocument();
+    // The focus comes just after the error.
+    await waitFor(() => expect(button("Créer quand même")).toHaveFocus());
 
     server.duplicates = [];
     await user.type(field(/^Courriel/), "x");

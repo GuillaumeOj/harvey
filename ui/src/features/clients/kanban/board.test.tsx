@@ -73,7 +73,11 @@ const menuItems = () => [...document.querySelectorAll<HTMLElement>("[role^=menui
 const liftedStyle = () => document.querySelector<HTMLElement>("[data-lifted-card] > *")?.style;
 
 const labelOf = (key: string) => STATUSES.find((s) => s.id === key)?.label as string;
-const byPointer = async (_user: User, id: string, key: string) => drop(id, key);
+const byPointer = async (_user: User, id: string, key: string) => {
+  drop(id, key);
+  // A move that needs no answer of the server goes on at once: some callers hold it, so nothing common shows.
+  await act(async () => {});
+};
 async function byMenu(user: User, id: string, key: string) {
   act(() => link(id).focus());
   await user.keyboard("d");

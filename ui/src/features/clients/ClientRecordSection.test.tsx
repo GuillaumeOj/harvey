@@ -50,7 +50,7 @@ describe.each([
 
   it("shows the stage, the status and the way to the record", async () => {
     set(link());
-    await renderContactsApp(path);
+    const { client } = await renderContactsApp(path);
     const open = await screen.findByRole("link", { name: "Ouvrir la fiche prospect" });
     expect(open).toHaveAttribute("href", "/clients/k1");
     expect(screen.getByText("Prospect", { selector: "span" })).toBeInTheDocument();
@@ -59,6 +59,8 @@ describe.each([
     expect(screen.queryByRole("button", { name: /Faire de ce contact/ })).toBeNull();
     const titles = headings();
     expect(titles.indexOf("Fiche client")).toBe(titles.indexOf(after) - 1);
+    // What the page reads for its dialogs shows nowhere: it must not land during the audit.
+    await waitFor(() => expect(client.isFetching()).toBe(0));
     expect((await axe.run(await section(), { rules: { "color-contrast": { enabled: false } } })).violations).toEqual(
       [],
     );

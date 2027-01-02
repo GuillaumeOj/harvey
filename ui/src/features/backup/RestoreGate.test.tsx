@@ -234,7 +234,7 @@ describe("a restore that succeeded", () => {
     await tick(RESTORE_MIN_MS);
     expect(page()).toBeInTheDocument();
     expect(screen.queryByText("Création")).toBeNull();
-    unregister();
+    act(unregister);
   });
 });
 

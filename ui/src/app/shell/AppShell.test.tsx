@@ -91,6 +91,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await teardownTauriMocks(); // unmounts (and unlistens) before the mocked event bus goes away
+  resetToasts();
 });
 
 describe("AppShell", () => {
@@ -178,7 +179,6 @@ describe("AppShell", () => {
     expect(screen.getByRole("region", { name: /Notifications/ })).toHaveTextContent("Client créé");
     fireEvent.keyDown(window, { key: "†", code: "KeyT", altKey: true, metaKey: true });
     expect(screen.getByRole("button", { name: "Fermer la notification" })).toHaveFocus();
-    resetToasts();
   });
 
   it("Réglages is an action, never active", async () => {
@@ -437,7 +437,7 @@ describe("quick create", () => {
       await user.click(within(menu).getByRole("menuitem", { name: "Dossiers" }));
       expect(run).toHaveBeenCalledOnce();
     } finally {
-      off();
+      act(off);
     }
   });
 
@@ -457,7 +457,7 @@ describe("quick create", () => {
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Dossiers" })).toBeNull());
       await waitFor(() => expect(screen.getByRole("button", { name: "Nouveau (⌘N)" })).toHaveFocus());
     } finally {
-      off();
+      act(off);
     }
   });
 
@@ -539,14 +539,21 @@ describe("accessibility (axe)", () => {
       return nodes.length ? [`${v.id}: ${nodes.map((n) => n.target.join(" ")).join(", ")}`] : [];
     });
 
+  /** The app once the dashboard has its answer, here an error: it must not land during the audit. */
+  const renderAnswered = async () => {
+    const app = await renderApp();
+    await screen.findByRole("alert");
+    return app;
+  };
+
   it("has no violation, expanded", async () => {
-    await renderApp();
+    await renderAnswered();
     expect(await run()).toEqual([]);
   });
 
   it("has no violation, collapsed and narrow with the overlay", async () => {
     window.innerWidth = 960;
-    const { user } = await renderApp();
+    const { user } = await renderAnswered();
     expect(await run()).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Afficher la barre latérale" }));
     expect(await run()).toEqual([]);
@@ -584,7 +591,7 @@ describe("announcements", () => {
     expect(region).toHaveAttribute("aria-live", "polite");
     expect(region.closest("[data-app-shell]")).toBeNull();
     await waitFor(() => expect(region).toHaveTextContent("Rattachement retiré."));
-    remove();
+    act(remove);
   });
 });
 

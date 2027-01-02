@@ -57,6 +57,11 @@ async function restore(during: () => void = () => {}) {
   await maintenance(false);
   await tick(RESTORE_MIN_MS);
 }
+/**
+ * Types as the user does, but without `user-event`: it sends a `change` of its own when a field it typed in loses the
+ * focus. The restore takes the focus while `act` flushes, and that event would nest another `act` there.
+ */
+const fill = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
 const messages = () => getToasts().map((item) => item.message);
 const writes = () => app.clients.calls.filter(({ cmd }) => /update|convert|create|archive|delete/.test(cmd));
 /** Nothing is said but how the restore ended, and the app is on the dashboard it starts afresh on. */
@@ -127,7 +132,8 @@ describe("the kanban", () => {
       drop("ana", "lost");
       await screen.findByRole("dialog");
       if (when === "after") release = app.clients.hold("client_update");
-      await user.keyboard("Trop cher{Meta>}{Enter}{/Meta}");
+      fill(screen.getByRole("textbox"), "Trop cher");
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
       await waitFor(() => expect(app.clients.of("client_update")).toHaveLength(1));
     });
     await restore(release);
@@ -136,10 +142,10 @@ describe("the kanban", () => {
   });
 
   it("a reason typed is still there after a failed restore", async () => {
-    await onBoard(async (user) => {
+    await onBoard(async () => {
       drop("ana", "lost");
       await screen.findByRole("dialog");
-      await user.keyboard("Trop cher");
+      fill(screen.getByRole("textbox"), "Trop cher");
     });
     await maintenance(true);
     await maintenance(false);
@@ -149,8 +155,9 @@ describe("the kanban", () => {
   });
 
   it("forgets the search of the board", async () => {
-    const { router } = await onBoard(async (user) => {
-      await user.type(search(), "Ana");
+    const { router } = await onBoard(async () => {
+      act(() => search().focus());
+      fill(search(), "Ana");
     });
     await restore();
     await act(() => router.navigate({ to: "/prospects" }));
@@ -202,7 +209,8 @@ it("a creation of a prospect answered after the restore neither says so nor open
     await screen.findByRole("dialog", { name: "Nouveau prospect" });
     release = app.clients.hold("client_create");
     await user.click(screen.getByRole("button", { name: "Nouvelle personne" }));
-    await user.keyboard("Zola{Meta>}{Enter}{/Meta}");
+    fill(screen.getByRole("textbox", { name: /^Nom/ }), "Zola");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
     await waitFor(() => expect(app.clients.of("client_create")).toHaveLength(1));
   });
   await restore(release);
