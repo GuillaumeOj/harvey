@@ -26,8 +26,10 @@ export const GUARDS = [
   "ui/src/lib/externalNavigation.test.ts",
 ];
 
-/** Files outside `scripts/` that a script test reads. */
+/** Files that a script test reads, where the name does not lead to the test: outside `scripts/`, or not TypeScript. */
 export const READ_BY_SCRIPT_TESTS = new Map([
+  [".lefthook/pre-push/git-lfs.sh", "scripts/setup-lfs.test.ts"],
+  ["scripts/setup-lfs.sh", "scripts/setup-lfs.test.ts"],
   ["lefthook.yml", "scripts/check-changed/lint.test.ts"],
   [".github/workflows/ci.yml", "scripts/ci-jobs.test.ts"],
   ["docs/ci.md", "scripts/ci-jobs.test.ts"],

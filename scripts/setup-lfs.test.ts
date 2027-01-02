@@ -81,6 +81,14 @@ describe("setup-lfs.sh", () => {
     expect(existsSync(join(repo, ".git/hooks/pre-push"))).toBe(false);
   });
 
+  test("asks for lefthook's hooks when there is no pre-push hook yet", () => {
+    expect(setup().stderr).toContain("bunx lefthook install");
+
+    writeFileSync(join(repo, ".git/hooks/pre-push"), "#!/bin/sh\n", { mode: 0o755 });
+
+    expect(setup().stderr).toBe("");
+  });
+
   test("changes nothing the second time, and leaves the hooks alone", () => {
     const hook = join(repo, ".git/hooks/pre-push");
     writeFileSync(hook, "#!/bin/sh\n# lefthook\n", { mode: 0o755 });
