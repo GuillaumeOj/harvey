@@ -64,8 +64,8 @@ Prove on the real WKWebView that:
 ### All of them
 
 15. The year is the local one, read when the spec runs. A run that crosses midnight on 31 December can fail; accepted.
-16. Waits are on what the app shows or has stored: no `pause`. Selectors are by role, label or `data-testid`. I expect no
-    new test id in `ui/`, and no change in the app.
+16. Waits are on what the app shows or has stored: no `pause`. Selectors are by role, label or `data-testid`.
+    I expect no new test id in `ui/`, and no change in the app.
 17. Invented data only. The matter specs end by checking that `app.log` holds none of the names they typed.
 18. **Shared helpers stay under `e2e/helpers/`**, in `pages/`, where those of #61 and #68 are. « Create client » and
     « open the settings section » exist there already: they are reused, and completed with matters, parties, summary,
