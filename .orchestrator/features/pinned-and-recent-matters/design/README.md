@@ -30,8 +30,7 @@ Captions are notes, not UI copy.
 | Hover | fill `surface/separateur` | from `ICON_BUTTON` |
 | Keyboard focus | 2 px ring, 2 px offset | from `ICON_BUTTON` (`FOCUS_RING`) |
 
-The shape says « pinned » (filled or outline); the colour only adds to it. The tooltip shows on hover and on focus, with
-the same text as the button's name: « Épingler » or « Désépingler ».
+The tooltip shows on hover and on focus. Its text is the button's name (decision 14).
 
 ## Card
 
@@ -42,26 +41,28 @@ the same text as the button's name: « Épingler » or « Désépingler ».
 | --- | --- | --- |
 | Line | two rows, `py-1.5`, 48 px | one row, `min-h-8`, `gap-2` |
 | Reference | `mono text-foreground max-w-32 shrink-0 truncate`, row 1 | the same |
-| Title | `corps text-foreground`, 8 px after the reference, takes the rest of row 1 | the same, plus `pe-2` on its box |
-| Pin | right after the title, `gap-2` | the same |
-| Client | `corps text-muted-foreground`, row 2, takes the rest | `w-[12.5rem] shrink-0` |
+| Title box | `flex min-w-0 flex-1 items-center gap-2`, 8 px after the reference: the title, then the pin | the same, plus `pe-2` |
+| Title | `corps text-foreground min-w-0 truncate`: it does not grow, so the pin follows it | the same |
+| Client | `corps text-muted-foreground min-w-0 flex-1 truncate`, row 2 | `w-[12.5rem] shrink-0 truncate` |
 | Day | `corps text-muted-foreground tabular-nums shrink-0`, right end of row 2 | `w-24 shrink-0 text-end` |
 
-- **Switch on the width of the card, not on its span**: one row from `@min-[36rem]` of the card (its content box), two rows below.
-  At 150 % text, a card of two columns can be too narrow for one row: the title would have almost no room.
-- **Pinned line**: `Pin` in `ICON_14` (14 px), `fill-current text-muted-foreground shrink-0`. It is a mark, not a button,
-  so it does not take the primary colour. To a screen reader, the line needs the word « Épinglé »: a new string, not in
-  the spec.
-- **Truncation**: title and client are `min-w-0 truncate`, on one line each. Pin and day are never cut. The pin stays
-  visible after the « … » of the title. When the title is cut, a `Tip` can give it whole, as `MatterLinkRow` does.
-- **Long reference**: a reference typed by hand can have 200 characters, so it is cut at 8rem (about 16 characters), and
-  the `Tip` then gives it whole too. The usual ones, as in the frames, are never cut.
+- **Switch on the width of the card, not on its span**: one row from `@min-[36rem]` of the card (its content box), two
+  rows below. At 150 % text, a card of two columns can be too narrow for one row: the title would have almost no room.
+- **Pinned line**: `Pin` with `cn(ICON_14, "fill-current text-muted-foreground")`. It is a mark, not a button, so it does
+  not take the primary colour. To a screen reader, the line needs the word « Épinglé »: a new string, not in the spec.
+- **Truncation**: title and client are cut on one line each; pin and day never are. A reference typed by hand can have 200
+  characters, so it is cut at 8rem (about 16 characters); the usual ones fit.
+- **Tooltip of a cut line**: one `Tip` per line, with the whole title, and the whole reference when it is cut.
+  `MatterLinkRow` measures this on pointer enter and focus, in private code and for the title only: move that check to a
+  shared helper that takes both texts, rather than copy it.
+- **Day**: `todayLocalDate` and `addDays` of `lib/format.ts` give today and yesterday. The short date (« 16 déc. ») is the
+  private `shortDate` of `features/backup/dashboard.tsx`: move it to `lib/format.ts`.
 - **No day**: the place stays empty, without a dash. With two columns, the 6rem column stays, so the clients line up.
 - **Hover and focus of a line** are not drawn: take those of `MatterLinkRow` (`-mx-2 px-2 rounded-(--rayon-petit)
   hover:bg-surface-separateur`, `FOCUS_RING`).
 - **« Démarrer » (#85)**: the line is a flex row, the link `min-w-0 flex-1`, and the button comes after it, never inside.
   The line border is on the row, not on the link. The frame shows a 28 px icon button with one column, and icon and label
-  with two. Nothing to reserve now: without the button, the link takes the whole width.
+  with two. The room is in the structure only: until #85, the link takes the whole width, without an empty space.
 
 ## Contrast (WCAG 2.2 AA)
 
