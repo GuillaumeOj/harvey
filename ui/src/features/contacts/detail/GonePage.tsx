@@ -10,10 +10,10 @@ import { buttonVariants } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
-import { type RecordEntity, scopeId } from "../keys";
+import { type DeletableEntity, scopeId } from "../keys";
 import { RECORD } from "./entity";
 
-export function GonePage({ entity, id }: { entity: RecordEntity; id: string }) {
+export function GonePage({ entity, id }: { entity: DeletableEntity; id: string }) {
   const { section, list, back } = RECORD[entity];
   const key = scopeId({ entity, id });
   const headingRef = useRef<HTMLHeadingElement>(null);

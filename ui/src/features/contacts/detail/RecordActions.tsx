@@ -14,7 +14,7 @@ import { type MessageKey, t } from "@/i18n";
 import { ICON, ICON_BUTTON, ICON_BUTTON_HELD } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import { useRecordWrites } from "../writes";
+import { useDeleteRecord, useRecordWrites } from "../writes";
 import { RECORD, type RecordKind } from "./entity";
 import { useDropPointForm } from "./points/usePointForms";
 
@@ -48,7 +48,7 @@ interface RecordActionsProps {
 
 export function RecordActions({ kind, id, name, archived, deleteText = "contacts.delete.text" }: RecordActionsProps) {
   const { entity, list, actions, deleted: deletedText, deleteTitle } = RECORD[kind];
-  const writes = useRecordWrites(entity, id);
+  const deleteRecord = useDeleteRecord(entity, id);
   const { archive, restore } = useArchiving(kind, id);
   const navigate = useNavigate();
   const dropPointForm = useDropPointForm();
@@ -70,7 +70,7 @@ export function RecordActions({ kind, id, name, archived, deleteText = "contacts
 
   const remove = async () => {
     try {
-      await writes.remove();
+      await deleteRecord();
     } catch (error) {
       const reason = appErrorOf(error);
       if (reason?.kind !== "conflict" || reason.key !== `${entity}.has_linked_data`) throw error;

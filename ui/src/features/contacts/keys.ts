@@ -1,9 +1,12 @@
-import type { Client_Serialize, Company_Serialize, Person_Serialize } from "@/bindings";
+import type { Client_Serialize, Company_Serialize, Matter_Serialize, Person_Serialize } from "@/bindings";
 
 export type ContactEntity = "person" | "company";
 
-/** What the writes, the cache and the autosave of this folder handle: a client record too (#59). */
-export type RecordEntity = ContactEntity | "client";
+/** What the writes, the cache and the autosave of this folder handle: client records (#59) and matters (#73) too. */
+export type RecordEntity = ContactEntity | "client" | "matter";
+
+/** A matter is never deleted, only archived. */
+export type DeletableEntity = Exclude<RecordEntity, "matter">;
 
 /** One record: a person or a company unless the type says otherwise. */
 export type RecordRef<E extends RecordEntity = ContactEntity> = { entity: E; id: string };
@@ -11,7 +14,8 @@ export type RecordRef<E extends RecordEntity = ContactEntity> = { entity: E; id:
 export type Person = Person_Serialize;
 export type Company = Company_Serialize;
 export type Client = Client_Serialize;
-export type Records = { person: Person; company: Company; client: Client };
+export type Matter = Matter_Serialize;
+export type Records = { person: Person; company: Company; client: Client; matter: Matter };
 
 export const personName = ({ first_name, last_name }: { first_name: string | null; last_name: string }): string =>
   [first_name, last_name].filter(Boolean).join(" ");

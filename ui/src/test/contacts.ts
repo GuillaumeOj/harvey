@@ -1,7 +1,6 @@
 // A fake backend of the contact commands (#54 to #56) for the tests of `features/contacts`: versions, stale writes,
 // and hooks to hold or fail a call.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { mockIPC } from "@tauri-apps/api/mocks";
 import { createElement, type ReactNode } from "react";
 import type {
   Affiliation_Serialize,
@@ -15,6 +14,7 @@ import type { Doc } from "@/components/editor/autosave/session";
 import { headOfficeOf } from "@/features/contacts/contactPoints";
 import { type Company, detailKey, type Person } from "@/features/contacts/keys";
 import { modelMarkdown, modelRebase } from "./autosave";
+import { type Args, FakeBackend } from "./fakeBackend";
 
 export function contactPoint(id: string, fields: Partial<ContactPoint_Serialize> = {}): ContactPoint_Serialize {
   return {
@@ -97,11 +97,7 @@ export function duplicateCandidate(fields: Partial<DuplicateCandidate> = {}): Du
   return { kind: "person", id: "a", display_name: "Hélène Aubry", criteria: ["email"], archived: false, ...fields };
 }
 
-type Args = Record<string, unknown>;
 type Entity = "person" | "company";
-/** Runs before a command answers: throw to fail it, return a promise to hold it. */
-type Before = (args: Args) => unknown;
-
 export function role(id: string, label: string, fields: Partial<RefValue_Serialize> = {}): RefValue_Serialize {
   return {
     id,
@@ -135,12 +131,9 @@ function rowOf(record: Person | Company) {
   };
 }
 
-export class FakeContacts {
+export class FakeContacts extends FakeBackend {
   persons = new Map<string, Person>();
   companies = new Map<string, Company>();
-  calls: { cmd: string; args: Args }[] = [];
-  private queued = new Map<string, Before[]>();
-  private version = 0;
   /** The values of `affiliation_role`. */
   roles: RefValue_Serialize[] = [role("r1", "Gérant", { is_default: true }), role("r2", "Associé", { position: 1 })];
   /** What `contact_find_duplicates` answers. */
@@ -157,43 +150,6 @@ export class FakeContacts {
   /** What `main__maintenance_status` answers. */
   maintenance: MaintenanceState = { active: false, restart_required: false };
 
-  constructor() {
-    mockIPC((cmd, args) => this.handle(cmd, (args ?? {}) as Args), { shouldMockEvents: true });
-  }
-
-  /** Once, before the next `cmd`. */
-  before(cmd: string, hook: Before): void {
-    this.queued.set(cmd, [...(this.queued.get(cmd) ?? []), hook]);
-  }
-
-  fail(cmd: string, error: object = { kind: "storage" }): void {
-    this.before(cmd, () => {
-      throw error;
-    });
-  }
-
-  /** Holds the next `cmd` until the returned function is called, then fails it with `error` if given. */
-  hold(cmd: string, error?: object): () => void {
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    this.before(cmd, async () => {
-      await held;
-      if (error) throw error;
-    });
-    return release;
-  }
-
-  of(cmd: string): Args[] {
-    return this.calls.filter((c) => c.cmd === cmd).map((c) => c.args);
-  }
-
-  stamp(): string {
-    this.version += 1;
-    return `2026-12-30T11:00:00.${String(this.version).padStart(3, "0")}Z`;
-  }
-
   /** A write from elsewhere (another window, the MCP server). */
   change(id: string, fields: Partial<Person> & Partial<Company>): void {
     const map = this.persons.has(id) ? this.persons : this.companies;
@@ -201,10 +157,7 @@ export class FakeContacts {
     (map as Map<string, Person>).set(id, { ...record, ...fields, updated_at: this.stamp() } as Person);
   }
 
-  async handle(cmd: string, args: Args): Promise<unknown> {
-    this.calls.push({ cmd, args });
-    const hook = this.queued.get(cmd)?.shift();
-    if (hook) await hook(args);
+  protected async answer(cmd: string, args: Args): Promise<unknown> {
     if (cmd === "main__settings_get") return structuredClone(this.settings);
     if (cmd === "main__settings_update") {
       this.settings[args.key as string] = args.value;

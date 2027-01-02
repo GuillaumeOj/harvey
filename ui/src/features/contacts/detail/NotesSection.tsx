@@ -3,10 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AutosaveNotice } from "@/components/editor/autosave/AutosaveNotice";
 import { useRichTextAutosave } from "@/components/editor/autosave/useRichTextAutosave";
 import { FocusMode } from "@/components/editor/focus/FocusMode";
-import type { EditorDocument } from "@/components/editor/schema";
 import { t } from "@/i18n";
 import { type ContactEntity, type Records, scopeId } from "../keys";
-import { notesAdapter } from "../notes";
+import { richTextAdapter, richTextOf } from "../richText";
 import "./notes.css";
 
 interface NotesSectionProps<E extends ContactEntity> {
@@ -20,8 +19,8 @@ export default function NotesSection<E extends ContactEntity>({ entity, record, 
   const client = useQueryClient();
   const { id } = record;
   const { editorProps, status, notice, copyLocalVersion, dismissNotice } = useRichTextAutosave({
-    ...notesAdapter(client, { entity, id }),
-    value: record.notes as unknown as EditorDocument | null,
+    ...richTextAdapter(client, { entity, id }),
+    value: richTextOf(entity, record),
     baseUpdatedAt: record.updated_at,
   });
   return (

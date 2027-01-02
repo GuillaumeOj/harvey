@@ -1,10 +1,10 @@
 // A fake backend of the client commands (#57, #59) for the tests of `features/clients`: versions, stale writes, and
 // hooks to hold or fail a call.
 import { QueryClient } from "@tanstack/react-query";
-import { mockIPC } from "@tauri-apps/api/mocks";
 import type { ClientPatch_Deserialize, ClientRow_Serialize, RefTag_Serialize, RefValue_Serialize } from "@/bindings";
 import type { Client } from "@/features/contacts/keys";
 import { role } from "./contacts";
+import { type Args, FakeBackend } from "./fakeBackend";
 
 const STAMP = "2026-12-30T10:00:00.000Z";
 
@@ -94,21 +94,10 @@ export function clientRow(record: Client = clientRecord(), fields: Partial<Clien
   } satisfies ClientRow_Serialize;
 }
 
-type Args = Record<string, unknown>;
-/** Runs before a command answers: throw to fail it, return a promise to hold it. */
-type Before = (args: Args) => unknown;
-
-export class FakeClients {
+export class FakeClients extends FakeBackend {
   records = new Map<string, Client>();
   /** What the list row of a record has beyond it: its `list_name`, its `last_activity`. */
   rows = new Map<string, Partial<ClientRow_Serialize>>();
-  calls: { cmd: string; args: Args }[] = [];
-  private queued = new Map<string, Before[]>();
-  private version = 0;
-
-  constructor() {
-    mockIPC((cmd, args) => this.handle(cmd, (args ?? {}) as Args), { shouldMockEvents: true });
-  }
 
   add(...records: Client[]): void {
     for (const record of records) this.records.set(record.id, record);
@@ -118,47 +107,14 @@ export class FakeClients {
     return new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
   }
 
-  /** Once, before the next `cmd`. */
-  before(cmd: string, hook: Before): void {
-    this.queued.set(cmd, [...(this.queued.get(cmd) ?? []), hook]);
-  }
-
-  fail(cmd: string, error: object = { kind: "storage" }): void {
-    this.before(cmd, () => {
-      throw error;
-    });
-  }
-
-  /** Holds the next `cmd` until the returned function is called; it then fails with `error`, when there is one. */
-  hold(cmd: string, error?: object): () => void {
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    this.before(cmd, async () => {
-      await held;
-      if (error) throw error;
-    });
-    return release;
-  }
-
-  of(cmd: string): Args[] {
-    return this.calls.filter((c) => c.cmd === cmd).map((c) => c.args);
-  }
-
   /** A write, from this window or elsewhere: it makes a new version. */
   change(id: string, fields: Partial<Client>): Client {
-    this.version += 1;
-    const updated_at = `2026-12-30T11:00:00.${String(this.version).padStart(3, "0")}Z`;
-    const next = { ...(this.records.get(id) as Client), ...fields, updated_at };
+    const next = { ...(this.records.get(id) as Client), ...fields, updated_at: this.stamp() };
     this.records.set(id, next);
     return structuredClone(next);
   }
 
-  async handle(cmd: string, args: Args): Promise<unknown> {
-    this.calls.push({ cmd, args });
-    const hook = this.queued.get(cmd)?.shift();
-    if (hook) await hook(args);
+  protected answer(cmd: string, args: Args): unknown {
     if (cmd === "client_list") return this.list(args.filter as Args);
     if (cmd === "client_create") {
       const record = clientRecord({ id: `n${this.records.size}`, stage: (args.input as Client).stage });

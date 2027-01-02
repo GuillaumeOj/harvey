@@ -842,7 +842,7 @@ describe("archive and delete", () => {
     await act_(user, "Actions sur le client", "Supprimer définitivement…");
     await user.click(await screen.findByRole("button", { name: "Supprimer définitivement" }));
     const refused = await screen.findByRole("alertdialog", { name: "Suppression impossible" });
-    expect(refused).toHaveTextContent("Cette fiche est liée à d’autres données.");
+    expect(refused).toHaveTextContent("Cette fiche est liée à d’autres données, par exemple un dossier.");
     await user.click(within(refused).getByRole("button", { name: "Archiver à la place" }));
     await waitFor(() => expect(stored().archived_at).not.toBeNull());
   });
