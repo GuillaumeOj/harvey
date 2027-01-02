@@ -4,7 +4,7 @@ import { $, browser } from "@wdio/globals";
 import { byField, byRole, byText } from "../../support/selectors.ts";
 import { label } from "./labels.ts";
 
-/** For what waits on the disk: a backup, a restore, a new window. */
+/** For what waits on the disk (a backup, a restore, a new window), or draws a long text. */
 export const SLOW_MS = 30_000;
 
 export async function shown(selector: string, timeout?: number): Promise<void> {

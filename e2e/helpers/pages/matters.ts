@@ -12,7 +12,7 @@ import { modalClosed, modalShown, submitModal } from "./quick-create.ts";
 import { recordPageShown } from "./record-page.ts";
 import { goTo } from "./sidebar.ts";
 import { SUMMARY_EDITOR } from "./summary.ts";
-import { fill, MODAL, press, shown } from "./ui.ts";
+import { fill, MODAL, press, SLOW_MS, shown } from "./ui.ts";
 
 const STATUS = label("clients.field.status");
 const AREA = label("clients.column.area");
@@ -82,5 +82,6 @@ const TAB_CONTENT = {
 
 export async function openMatterTab(tab: keyof typeof TAB_CONTENT): Promise<void> {
   await press(within(byRole("tablist", label("matters.tabs.label")), byRole("tab", label(tab))));
-  await shown(TAB_CONTENT[tab]);
+  // A long summary takes a while to draw.
+  await shown(TAB_CONTENT[tab], SLOW_MS);
 }

@@ -40,6 +40,7 @@ createMatter(input: { client_id: string; title: string }): Promise<{ id: string;
 
 // helpers/long-note.ts: no driver, so `bun test` covers it
 longNote(): { html: string; text: string; lastParagraph: string }; // from ui/tests/fixtures/long-note-50p.json
+firstDifference(actual: string, expected: string): string | null; // the place, with the words around it
 
 // pages/numbering.ts: the presets, in the onboarding and in Réglages
 type Preset = "year" | "short_year" | "area_year";

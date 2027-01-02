@@ -100,7 +100,8 @@ The database and file helpers of `e2e/helpers/` use `node:` modules and the syst
   a text in a big answer without bringing it back.
 - `clients.ts`, `matters.ts`: `createClient` and `createMatter`, through the IPC of the main window, for a spec that only
   needs them to exist.
-- `long-note.ts`: `longNote()`, the text of the 50-page fixture as HTML to paste and as text to compare.
+- `long-note.ts`: `longNote()`, the text of the 50-page fixture as HTML to paste and as text to compare;
+  `firstDifference(actual, expected)` says where two long texts part, so that a failure does not print them.
 - `dates.ts`: `localYear()`, the year of a new reference.
 - `app-log.ts`: `namesInLog(names)` gives those of the names that `app.log` holds: none, since no client data is logged.
 - `test-counter.ts`: `setLiveCounter` (the only write to the database from outside the app), `liveCounter`,
