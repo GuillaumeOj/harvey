@@ -1,8 +1,8 @@
 // Testing Library cleans up after each test by itself (vitest `globals: true`).
 import "@testing-library/jest-dom/vitest";
-import { installActGuard } from "./actGuard";
+import { installConsoleGuard } from "./consoleGuard";
 
-installActGuard();
+installConsoleGuard();
 
 // Radix (select, popper) needs these; jsdom has none of them (the node-environment tests have no DOM at all).
 if (typeof Element !== "undefined") {
@@ -14,6 +14,11 @@ if (typeof Element !== "undefined") {
   Element.prototype.hasPointerCapture ??= () => false;
   Element.prototype.releasePointerCapture ??= () => {};
   Element.prototype.scrollIntoView ??= () => {};
+  // jsdom has both, only to report « Not implemented »: assigned, as `??=` would keep them. TanStack Router scrolls
+  // after each navigation, and jsdom has no layout to scroll; axe-core asks a canvas to spot icon fonts, and `null`
+  // is what jsdom answers after its message.
+  window.scrollTo = () => {};
+  HTMLCanvasElement.prototype.getContext = () => null;
 }
 
 // BlockNote's suggestion menu serialises the caret rectangle with `toJSON()`; jsdom's rectangles have none.

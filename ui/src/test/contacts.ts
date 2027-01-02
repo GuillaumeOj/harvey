@@ -14,6 +14,7 @@ import type { Doc } from "@/components/editor/autosave/session";
 import { headOfficeOf } from "@/features/contacts/contactPoints";
 import { type Company, detailKey, type Person } from "@/features/contacts/keys";
 import { modelMarkdown, modelRebase } from "./autosave";
+import { defaultAnswer } from "./defaults";
 import { type Args, FakeBackend } from "./fakeBackend";
 
 export function contactPoint(id: string, fields: Partial<ContactPoint_Serialize> = {}): ContactPoint_Serialize {
@@ -131,6 +132,15 @@ function rowOf(record: Person | Company) {
   };
 }
 
+/** What the app calls whatever the page: answered as `defaults.ts` does. */
+const APP_COMMANDS = new Set([
+  "window_focus_fullscreen",
+  "navigation_take",
+  "main__backup_status",
+  "onboarding_state",
+  "dashboard_get",
+]);
+
 export class FakeContacts extends FakeBackend {
   persons = new Map<string, Person>();
   companies = new Map<string, Company>();
@@ -145,6 +155,7 @@ export class FakeContacts extends FakeBackend {
     "ui.table_sorts": {},
     "ui.sidebar_collapsed": false,
     "ui.prospects_view": "table",
+    "contacts.person_identity_fields_enabled": false,
   };
 
   /** What `main__maintenance_status` answers. */
@@ -172,7 +183,7 @@ export class FakeContacts extends FakeBackend {
     }
     if (cmd === "rich_text_to_markdown") return (await modelMarkdown(args.document as Doc)).data;
     if (["link_open", "settings_window_open", "app_quit_ready"].includes(cmd)) return null;
-    if (cmd === "window_focus_fullscreen") return { fullscreen: false, transition: false };
+    if (APP_COMMANDS.has(cmd)) return defaultAnswer(cmd);
     if (cmd.startsWith("affiliation_")) return this.affiliation(cmd, args);
     const [entity, action] = cmd.split("_") as [Entity, string];
     const map = (entity === "person" ? this.persons : this.companies) as Map<string, Person>;

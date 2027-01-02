@@ -23,11 +23,19 @@ Then, from the repository root:
 | `bun run --cwd ui test` / `test:watch` | Vitest (jsdom + Testing Library) |
 | `bun run --cwd ui test:coverage` | Vitest with v8 coverage, 90 % thresholds |
 
-## `act` warnings
+## Console messages that fail a test
 
-A test during which React reports an `act` problem (« An update to X inside a test was not wrapped in act(...) » and
-the like) fails, and the failure names the component: `src/test/actGuard.ts`, loaded by `src/test/setup.ts`. A test
-that replaces `console.error` with its own mock is not covered while the mock is in place.
+A test during which one of these messages comes up fails, and the failure says which: `src/test/consoleGuard.ts`, loaded
+by `src/test/setup.ts`. Everything is still printed. A test that replaces `console.error` with its own mock is not covered
+for the first two while the mock is in place.
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| React's `act` problems (« An update to X inside a test was not wrapped in act(...) » and the like); the failure names the component | See the next table | |
+| TanStack Query's « Query data cannot be undefined »; the failure names the query key | The page calls a command for which the test's `mockIPC` has no answer, or reads a setting that the answer lacks. The query fails, and the page under test is in an error state | Answer like the backend (`null` for nothing, never `undefined`), with `defaultAnswer` and `DEFAULT_SETTINGS` of `src/test/defaults.ts`. No catch-all answer for unknown commands: it would hide the next missing one |
+| jsdom's « Not implemented: … » | The code under test uses a browser API that jsdom lacks | If nothing the test checks depends on it, stub it in `src/test/setup.ts` (assign: jsdom defines most of them, so `??=` keeps its own); otherwise stub it in the test |
+
+The causes of the `act` problems:
 
 | Cause | Fix |
 | --- | --- |
