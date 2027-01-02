@@ -167,6 +167,10 @@ jobs:
       - name: sqlfluff
         run: scripts/sqlfluff.sh lint
 
+      # Fails when a file that .gitattributes puts in LFS was committed as it is. Reads pointers only: no download.
+      - name: LFS pointers
+        run: git lfs fsck --pointers HEAD
+
   deps-exact:
     name: deps-exact
     runs-on: ubuntu-24.04

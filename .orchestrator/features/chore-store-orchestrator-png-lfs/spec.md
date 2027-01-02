@@ -37,9 +37,10 @@ image, so the repository stops growing with each design round.
 
 ## What the user has to do
 
-- **Once, before the pull request is merged:** run `scripts/setup-lfs.sh` in the main checkout. Without it, new
-  checkouts show pointer text instead of images (agents cannot look at the designs), and new PNGs are committed raw,
-  which CI refuses.
+- **Once, before the pull request is merged:** run `scripts/setup-lfs.sh` from a worktree of this feature (the main
+  checkout does not have the script yet; the config it writes is shared with it). Without it, new checkouts show
+  pointer text instead of images (agents cannot look at the designs), and new PNGs are committed raw, which CI
+  refuses.
 - **Check the LFS allowance** of the GitHub account (Settings → Billing). This adds about 0.22 GB of storage at first;
   each new version of an image adds its full size, and downloads count as bandwidth.
 
