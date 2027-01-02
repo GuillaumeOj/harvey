@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { type FormEvent, useState } from "react";
@@ -465,8 +465,8 @@ describe("Combobox: groups and a kept text", () => {
     const search = vi.fn(async () => ({ options: [] }));
     render(<Contacts search={search} />);
     await user.type(input(), "zz");
-    await vi.waitFor(() => expect(search).toHaveBeenLastCalledWith("zz"));
-    await vi.waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith("zz"));
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
     await user.tab();
     expect(input()).toHaveValue("zz");
     await pause(500);

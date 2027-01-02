@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeMentionProvider } from "./provider";
 import { dateItem, docOf, ID_A, ID_B, mentionItem, setup, text } from "./test-utils";
@@ -8,6 +8,9 @@ vi.mock("@/lib/open-link", () => ({ openLink }));
 
 beforeEach(() => openLink.mockClear());
 afterEach(() => vi.restoreAllMocks());
+
+/** Leaves time for what must not happen; what lands meanwhile (a resolution) is rendered. */
+const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
 const chip = (container: HTMLElement, kind = "mention") =>
   container.querySelector<HTMLElement>(`[data-chip="${kind}"]`);
@@ -23,7 +26,7 @@ describe("mention chip", () => {
     expect(el.textContent).toBe("Jean Dupont");
     expect(el.getAttribute("role")).toBe("link");
     expect(el.getAttribute("aria-label")).toBe("Jean Dupont, Personne");
-    await new Promise((r) => setTimeout(r, 30));
+    await pause(30);
     expect(chip(container)?.textContent).toBe("Jean Dupont");
   });
 
@@ -122,7 +125,7 @@ describe("mention chip", () => {
       provider: createFakeMentionProvider({ failResolve: true }),
       value: docOf(mentionItem("person", ID_A, "Jean Dupont")),
     });
-    await new Promise((r) => setTimeout(r, 50));
+    await pause(50);
     expect(chip(container)?.textContent).toBe("Jean Dupont");
     // BlockNote and React may warn about the environment; nothing may carry the label or the id.
     const printed = spies
@@ -159,7 +162,7 @@ describe("mention chip", () => {
       ),
     });
     await waitFor(() => expect(resolve).toHaveBeenCalled());
-    await new Promise((r) => setTimeout(r, 30));
+    await pause(30);
     expect(resolve).toHaveBeenCalledTimes(1);
     expect(resolve.mock.calls[0]?.[0]).toHaveLength(2);
   });
@@ -209,7 +212,7 @@ describe("document round trip", () => {
     await screen.findByRole("textbox", { name: "Note" });
     expect(chip(container)).not.toBeNull();
     expect(chip(container, "date")).not.toBeNull();
-    await new Promise((r) => setTimeout(r, 30));
+    await pause(30);
     expect(onChange).not.toHaveBeenCalled();
   });
 

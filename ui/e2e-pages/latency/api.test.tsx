@@ -105,9 +105,11 @@ describe("createLatencyApi", () => {
     };
     const api = createLatencyApi();
     api.start("end");
-    const inserted = act(() => api.insert("abcd", 100));
-    await vi.advanceTimersByTimeAsync(1000);
-    await inserted;
+    await act(async () => {
+      const inserted = api.insert("abcd", 100);
+      await vi.advanceTimersByTimeAsync(1000);
+      await inserted;
+    });
     const gaps = sent.slice(1).map((at, i) => Math.round(at - (sent[i] ?? 0)));
     // On time, then 250 ms late (sent at once), then 100 ms from there.
     expect(gaps).toEqual([expect.closeTo(100, -1), expect.closeTo(250, -1), expect.closeTo(100, -1)]);

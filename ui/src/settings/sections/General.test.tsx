@@ -117,7 +117,7 @@ const ready = () => screen.findByRole("textbox", { name: "Nom du cabinet" });
 /** A paste: React reads `inputType` off the native event, which `fireEvent.change` cannot set. */
 function paste(input: HTMLInputElement, text: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
-  input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }));
+  fireEvent(input, new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }));
 }
 
 /** Replaces the text of a field the way typing does (one change event). */

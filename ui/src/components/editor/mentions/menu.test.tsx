@@ -60,7 +60,7 @@ describe("opening", () => {
     expect(screen.getByText("Tapez un nom, une société ou un dossier…")).toBeDefined();
     expect(screen.getByRole("switch", { hidden: true }).getAttribute("aria-label")).toBe("Inclure les archivés");
     expect(active()?.textContent).toContain("Aujourd'hui");
-    await new Promise((r) => setTimeout(r, 200));
+    await act(() => new Promise((r) => setTimeout(r, 200)));
     expect(search).not.toHaveBeenCalled();
   });
 

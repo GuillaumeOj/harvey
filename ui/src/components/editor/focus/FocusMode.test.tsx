@@ -99,6 +99,9 @@ function setup(props: Partial<FocusModeProps> = {}) {
 
 const layer = (container: HTMLElement) => container.querySelector<HTMLElement>(".harvey-focus") as HTMLElement;
 const isOn = (container: HTMLElement) => layer(container).hasAttribute("data-active");
+/** Rust has answered the entry: its reply is the last update of the (first) layer. */
+const fullscreenSettled = (container: HTMLElement) =>
+  waitFor(() => expect(layer(container)).toHaveAttribute("data-fullscreen"));
 const enterButton = () => screen.getByRole("button", { name: "Mode concentration" });
 const exitButton = () => screen.getByRole("button", { name: "Quitter le mode concentration" });
 const pressFocusChord = (target: Element = document.body) =>
@@ -133,10 +136,11 @@ describe("FocusMode: toggling", () => {
   });
 
   it("shows « Sans titre » when the host gives no title", async () => {
-    setup({ title: "" });
+    const { container } = setup({ title: "" });
     await screen.findByRole("textbox");
     fireEvent.click(enterButton());
     expect(screen.getByText("Sans titre")).toBeInTheDocument();
+    await fullscreenSettled(container);
   });
 
   it("toggles with ⇧⌘↩ from anywhere, the editor included", async () => {
@@ -151,6 +155,7 @@ describe("FocusMode: toggling", () => {
     // Key repeat is ignored (registry rule).
     fireEvent.keyDown(document.body, { key: "Enter", metaKey: true, shiftKey: true, repeat: true });
     expect(isOn(container)).toBe(true);
+    await fullscreenSettled(container);
   });
 
   it("read-only: the button and the shortcut still work", async () => {
@@ -161,6 +166,7 @@ describe("FocusMode: toggling", () => {
     fireEvent.click(exitButton());
     pressFocusChord();
     expect(isOn(container)).toBe(true);
+    await fullscreenSettled(container);
   });
 
   it("disabled: the button is aria-disabled, out of the tab order, and neither it nor the shortcut toggles", async () => {
@@ -263,6 +269,7 @@ describe("FocusMode: shortcut scoping", () => {
     act(() => second.blur());
     pressFocusChord();
     expect(one?.hasAttribute("data-active")).toBe(true);
+    await fullscreenSettled(container);
   });
 
   it("while on, go.*, toggle_sidebar and new do nothing, from the keys and the menu; ⌘K still works", async () => {
@@ -326,6 +333,7 @@ describe("FocusMode: Échap", () => {
     fireEvent.keyDown(box, { key: "Escape", isComposing: true });
     fireEvent.keyDown(box, { key: "Escape", keyCode: 229 });
     expect(isOn(container)).toBe(true);
+    await fullscreenSettled(container);
   });
 
   it("lets an open menu or overlay take it first; the next Échap leaves", async () => {
@@ -364,6 +372,7 @@ describe("FocusMode: Échap", () => {
     fireEvent.keyDown(modal, { key: "Escape" });
     expect(isOn(container)).toBe(true);
     modal.remove();
+    await fullscreenSettled(container);
   });
 });
 
@@ -402,6 +411,9 @@ describe("FocusMode: the editor is never remounted", () => {
 
     expect(hostRef).not.toHaveBeenCalledWith(null);
     expect(new Set(hostRef.mock.calls.map(([handle]) => handle)).size).toBe(1);
+    // The reply to the exit changes nothing visible.
+    await waitFor(() => expect(fullscreenCalls).toEqual([true, false]));
+    await act(async () => {});
   });
 });
 

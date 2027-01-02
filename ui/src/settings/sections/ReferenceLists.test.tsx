@@ -433,7 +433,7 @@ describe("Listes de choix: default", () => {
     renderSection();
     await grid();
     const star = () => within(rowOf("Contacté")).getByRole("button", { name: /comme valeur par défaut/ });
-    star().focus();
+    act(() => star().focus());
     await user.keyboard("{Enter}");
     await waitFor(() => expect(backend.writes()).toHaveLength(1));
     await waitFor(() => expect(star()).toHaveAttribute("aria-pressed", "true"));
@@ -772,7 +772,7 @@ describe("Listes de choix: keyboard reorder", () => {
     const user = userEvent.setup();
     const { announced } = renderSection();
     await grid();
-    handle("Contacté").focus();
+    act(() => handle("Contacté").focus());
     await user.keyboard(" ");
     expect(handle("Contacté")).toHaveAttribute("aria-pressed", "true");
     expect(rowOf("Contacté")).toHaveAttribute("aria-roledescription", "rangée déplaçable");
@@ -799,7 +799,7 @@ describe("Listes de choix: keyboard reorder", () => {
     const user = userEvent.setup();
     const { announced } = renderSection();
     await grid();
-    handle("Converti").focus();
+    act(() => handle("Converti").focus());
     await user.keyboard("{Enter}{Home}");
     expect(labels()[0]).toBe("Converti");
     await user.keyboard("{ArrowUp}{End}");
@@ -815,7 +815,7 @@ describe("Listes de choix: keyboard reorder", () => {
     const user = userEvent.setup();
     const { announced } = renderSection();
     await grid();
-    handle("Perdu").focus();
+    act(() => handle("Perdu").focus());
     await user.keyboard(" {ArrowUp}{ArrowDown} ");
     expect(announced.at(-1)).toBe(fr("Déplacement annulé. Perdu reste en position 6 sur 6."));
     await user.keyboard(" {ArrowUp}");
@@ -830,7 +830,7 @@ describe("Listes de choix: keyboard reorder", () => {
     backend.fail("ref_reorder", { kind: "storage" });
     const { announced } = renderSection();
     await grid();
-    handle("Perdu").focus();
+    act(() => handle("Perdu").focus());
     await user.keyboard(" {Home} ");
     expect(labels()[0]).toBe("Perdu");
     release();
@@ -844,7 +844,7 @@ describe("Listes de choix: keyboard reorder", () => {
     backend.fail("ref_reorder", { kind: "validation", field: "ids", key: "ref.reorder_mismatch" });
     renderSection();
     await grid();
-    handle("Perdu").focus();
+    act(() => handle("Perdu").focus());
     await user.keyboard(" {ArrowUp} ");
     expect(
       await screen.findByText(
@@ -858,7 +858,7 @@ describe("Listes de choix: keyboard reorder", () => {
     const user = userEvent.setup();
     renderSection({ events: true });
     await grid();
-    handle("Perdu").focus();
+    act(() => handle("Perdu").focus());
     await user.keyboard(" {ArrowUp}");
     lists.prospect_status?.push({
       ...(lists.prospect_status[5] as RefValue),
@@ -1011,7 +1011,7 @@ describe("Listes de choix: maintenance", () => {
     await user.click(row.getByRole("button", { name: "Contacté" }));
     await user.click(row.getByRole("button", { name: /Couleur de/ }));
     await user.click(screen.getByRole("button", { name: "Ajouter une valeur" }));
-    row.getByRole("button", { name: /Déplacer/ }).focus();
+    act(() => row.getByRole("button", { name: /Déplacer/ }).focus());
     await user.keyboard(" ");
     fireEvent.pointerDown(row.getByRole("button", { name: /Déplacer/ }), { button: 0, clientY: 10 });
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
@@ -1090,7 +1090,7 @@ describe("Listes de choix: compact layout", () => {
     await grid();
     resize(368);
     const menuOf = (label: string) => within(rowOf(label)).getByRole("button", { name: fr(`Actions de « ${label} »`) });
-    menuOf("Nouveau").focus();
+    act(() => menuOf("Nouveau").focus());
     await user.keyboard("{ArrowDown}");
     expect(menuOf("Contacté")).toHaveFocus();
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
@@ -1105,7 +1105,7 @@ describe("Listes de choix: compact layout", () => {
     resize(300);
     const row = within(rowOf("Contacté"));
     expect(row.getByRole("button", { name: /Actions de/ })).toBeInTheDocument();
-    row.getByRole("button", { name: /Déplacer/ }).focus();
+    act(() => row.getByRole("button", { name: /Déplacer/ }).focus());
     await user.keyboard("{ArrowRight}{ArrowRight}");
     expect(row.getByRole("button", { name: /comme valeur par défaut/ })).toHaveFocus();
     await user.keyboard("{ArrowRight}{ArrowRight}");

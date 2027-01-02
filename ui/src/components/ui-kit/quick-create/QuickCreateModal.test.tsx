@@ -312,7 +312,6 @@ describe("quick-create host", () => {
 });
 
 it("the host hands the opening arguments to the modal, and only to that opening", () => {
-  render(<QuickCreateHost />);
   const seen = vi.fn();
   const off = registerQuickCreateModal({
     id: "with-args",
@@ -326,6 +325,7 @@ it("the host hands the opening arguments to the modal, and only to that opening"
       );
     },
   });
+  render(<QuickCreateHost />);
   act(() => openQuickCreate("with-args", undefined, { id: "p1" }));
   expect(seen).toHaveBeenLastCalledWith({ id: "p1" });
   act(() => screen.getByRole("button", { name: "Fermer" }).click());
