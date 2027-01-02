@@ -1,11 +1,15 @@
 # Git hooks. Install with `bunx lefthook install` (see docs/dev-setup.md).
-# pre-commit runs the CI commands on the staged files only. Nothing runs on `git push`: CI is the gate.
+# pre-commit runs the CI commands on the staged files only.
+# pre-push only uploads the Git LFS objects (scripts/setup-lfs.sh sets up LFS): no check runs on `git push`, CI is the gate.
 # On demand: `bun run check` (or `bunx lefthook run check`) checks the files the branch changed, and their tests.
 # `bunx lefthook run check-all` runs the full suites (clippy, cargo test, UI typecheck, UI tests): heavy, CI does it.
 # `check` and `check-all` are not git hooks, so `lefthook install` never wires them to git.
 
 # `**/x` matches `x` at the root too.
 glob_matcher: doublestar
+
+# Lefthook would run `git lfs pre-push` by itself, and hide its errors: `pre-push` below runs it instead, once.
+skip_lfs: true
 
 pre-commit:
   parallel: true
@@ -65,6 +69,14 @@ pre-commit:
         - "**/requirements*.{in,txt}"
         - ".github/**/*.{yml,yaml}"
       run: bun scripts/deps-exact.ts
+
+pre-push:
+  scripts:
+    # .lefthook/pre-push/git-lfs.sh: `git lfs pre-push`, with the remote's name and URL.
+    "git-lfs.sh":
+      runner: sh
+      # The refs being pushed: git lfs reads them to find the objects to upload.
+      use_stdin: true
 
 check:
   # Print the output as it comes.

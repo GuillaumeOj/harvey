@@ -11,6 +11,7 @@ Harvey targets macOS 14+ on Apple silicon (NFR-06). Linux is used by CI only, wi
 - [rustup](https://rustup.rs). The toolchain is pinned in `rust-toolchain.toml` and installs itself on the first
   `cargo` call. `scripts/fmt.sh` uses the nightly pinned in `rustfmt-nightly.toolchain`.
 - [bun](https://bun.sh), the version in the root `package.json` (`packageManager`).
+- [Git LFS](https://git-lfs.com) (`brew install git-lfs`), then [its setup](#6-git-lfs).
 
 ```sh
 bun install --frozen-lockfile
@@ -279,6 +280,7 @@ bunx lefthook install
   `scripts/sqlfluff.sh fix` + `lint` (migrations), markdownlint-cli2 (Markdown), `scripts/yamllint.sh` (YAML),
   `scripts/swift-format.sh format` + `lint` (Swift), and `bun scripts/deps-exact.ts` when a dependency or toolchain
   file is staged. Formatters re-stage the files they fix; linters block the commit.
+- **pre-push**: `git lfs pre-push` only (`.lefthook/pre-push/git-lfs.sh`), which uploads the [Git LFS](#6-git-lfs) objects. It checks nothing.
 - **check** (on demand): the same as `bun run check` (below).
 - **check-all** (parallel, on demand): clippy with `-D warnings`, the UI typecheck, `cargo test` with `fake-platform`,
   and the UI tests, on the whole repository. Heavy: CI runs all of it.
@@ -300,8 +302,9 @@ integration branch on a team branch, else `origin/main`, then `main`), plus stag
 Format and lint fix what they can and stage nothing. Then come the typechecks, the nearest tests and, for each changed
 crate, clippy. Steps run one at a time, and what the run does not cover is listed as "left to CI".
 
-No hook runs on `git push`: the push stays fast and CI is the gate for clippy, tests and typecheck. To get the checks
-back on push locally, create an untracked `lefthook-local.yml` (git ignores it):
+No check runs on `git push`: the push stays fast and CI is the gate for clippy, tests and typecheck. To get the checks
+back on push locally, create an untracked `lefthook-local.yml` (git ignores it). Its commands run beside the LFS
+upload of `pre-push`; do not `skip` that hook, which would push without the images:
 
 ```yaml
 pre-push:
@@ -319,12 +322,44 @@ pre-push:
         PERF_BUDGET_FACTOR: "5"
 ```
 
-Keep the commands in step with `check-all` in `lefthook.yml`, then run `bunx lefthook install` again: lefthook only
-wires the git hooks that the merged config defines when it installs.
+Keep the commands in step with `check-all` in `lefthook.yml`.
 
 Generated files are never linted: `brand/generated/`, `ui/src/bindings.ts`, `.sqlx/`, `Package.resolved`,
 `bun.lock`, `Cargo.lock`. `scripts/swift-format.sh` also skips `scripts/fixtures/`: the `Package.swift` test data
 for `deps-exact` is deliberately written in forms swift-format rejects (e.g. a `.package` entry split over two lines).
+
+### 6. Git LFS
+
+The PNGs under `.orchestrator/` are stored with [Git LFS](https://git-lfs.com): git keeps a small pointer, and the
+image is uploaded and downloaded apart. The app's own PNGs (`brand/`) stay in git. Once per clone, from any of its
+worktrees:
+
+```sh
+brew install git-lfs
+scripts/setup-lfs.sh
+git lfs pull   # only if images were checked out before this, as text
+```
+
+The script writes the LFS filter to the repository's config, shared by all its worktrees, with the absolute path of
+`git-lfs`. Do not run `git lfs install` instead: it writes the global config, which a tool that has its own (an agent)
+does not read. `--worktree` sets up the current worktree only.
+
+The upload runs in the lefthook `pre-push` hook (step 5). `LEFTHOOK=0 git push` skips it, and the images are then
+missing on the server: send them with `git lfs push origin <branch>`.
+
+The first time the filter runs, git-lfs also adds `post-checkout`, `post-commit` and `post-merge` hooks of its own.
+They are for file locking, which this repository does not use.
+
+#### A branch with raw PNGs
+
+A branch that added PNGs before they went to LFS, or from a clone without the filter, holds the images themselves, and
+CI refuses it. After the setup above, bring `main` in, then:
+
+```sh
+git add --renormalize .orchestrator
+git commit -m "chore: store the PNGs with Git LFS"
+git lfs fsck --pointers HEAD
+```
 
 ### SQL migrations and the FTS5 / trigger convention
 

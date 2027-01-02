@@ -45,7 +45,7 @@ Job names are the required status checks of `main`. Renaming a job means updatin
 | `lint-rust` | `ubuntu-24.04` | `scripts/fmt.sh --check` (pinned nightly rustfmt); clippy with `-D warnings`, once with `--all-features`, once with `--features fake-platform` (fake platform code only: the real macOS code is linted in `test-rust (macos-15)`); `cargo deny --locked check` (advisories, licences, bans, sources: `deny.toml`) |
 | `lint-ui` | `ubuntu-24.04` | `bunx biome ci .`; `bun run --cwd ui typecheck`; the production build, without spike code (`check:no-spike`); `bun run --cwd e2e typecheck` |
 | `lint-swift` | `xcode-27` (Xcode 27.2) | `scripts/swift-format.sh lint` (pinned swift-format, `--strict`) |
-| `lint-docs` | `ubuntu-24.04` | `bunx markdownlint-cli2`; `scripts/yamllint.sh`; `scripts/sqlfluff.sh lint` |
+| `lint-docs` | `ubuntu-24.04` | `bunx markdownlint-cli2`; `scripts/yamllint.sh`; `scripts/sqlfluff.sh lint`; `git lfs fsck --pointers HEAD` ([LFS guard](#git-lfs-guard)) |
 | `deps-exact` | `ubuntu-24.04` | `bun scripts/deps-exact.ts`: every dependency, toolchain and action pinned exactly; `bun test scripts/` (tests of the repo scripts, and of the [job order](#job-order)) |
 | `osv-scan` | `ubuntu-24.04` | `osv-scanner scan source` on `bun.lock` and `Cargo.lock`: fails on any known vulnerability not ignored in `osv-scanner.toml` |
 | `brand` | `ubuntu-24.04` | `bun brand/build-tokens.ts --check`: `brand/generated/` is up to date |
@@ -148,6 +148,7 @@ uv venv .venv && uv pip install --python .venv --require-hashes -r requirements-
 bunx markdownlint-cli2
 scripts/yamllint.sh
 scripts/sqlfluff.sh lint
+git lfs fsck --pointers HEAD
 ```
 
 `deps-exact`:
@@ -223,6 +224,13 @@ bun run --cwd e2e test
 ```
 
 `build-macos`: `scripts/release/build.sh` (see [dev-setup.md](dev-setup.md#release-build)).
+
+## Git LFS guard
+
+The PNGs under `.orchestrator/` are stored with Git LFS ([dev-setup.md](dev-setup.md#6-git-lfs)). A clone without the
+filter commits them as they are, without any error. The last step of `lint-docs`, `git lfs fsck --pointers HEAD`, fails
+on such a file and names it; [dev-setup.md](dev-setup.md#a-branch-with-raw-pngs) says how to fix the branch. No job
+downloads the images: `actions/checkout` leaves LFS off by default, so keep `lfs` unset in every checkout.
 
 ## Coverage gate
 
