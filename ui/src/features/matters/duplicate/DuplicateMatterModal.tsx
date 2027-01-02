@@ -29,7 +29,7 @@ import { otherReference } from "../create/reference";
 import { useReference } from "../create/useReference";
 import { TITLE_MAX_LENGTH } from "../matterFields";
 import { useMatterParties } from "../queries";
-import { useDuplicateMatter } from "../writes";
+import { isValueGone, useDuplicateMatter } from "../writes";
 import {
   type DuplicateValues,
   duplicateInput,
@@ -73,9 +73,6 @@ export function DuplicateMatterModal({ matter, onClose }: { matter: Matter; onCl
   const reference = useReference({ client, areaId, draft, focus: (name) => form.setFocus(name) });
 
   const [searchText, setSearchText] = useState("");
-  // The search takes the focus once it replaces a client, not as the modal opens: « Intitulé » has it then.
-  const [hadClient, setHadClient] = useState(client !== null);
-  if (client !== null && !hadClient) setHadClient(true);
   // Once chosen, the search is gone with the focus.
   const chosenId = client?.id;
   const previousId = useRef(chosenId);
@@ -125,13 +122,10 @@ export function DuplicateMatterModal({ matter, onClose }: { matter: Matter; onCl
       );
     if (await missing(unwrap(commands.matterGet(matter.id)))) return new BannerError(t("matters.gone.text"));
     if (await missing(unwrap(commands.clientGet(client)))) return gone("client_id");
-    if (area) {
-      const values = await unwrap(commands.mainRefList("practice_area"));
-      if (!values.some((value) => value.id === area)) {
-        void queryClient.invalidateQueries({ queryKey: refValueKeys.all });
-        form.setValue("practice_area_id", "");
-        return gone("practice_area_id");
-      }
+    if (area && (await isValueGone("practice_area", area))) {
+      void queryClient.invalidateQueries({ queryKey: refValueKeys.all });
+      form.setValue("practice_area_id", "");
+      return gone("practice_area_id");
     }
     return error;
   };
@@ -188,7 +182,6 @@ export function DuplicateMatterModal({ matter, onClose }: { matter: Matter; onCl
         client={client}
         text={searchText}
         onTextChange={setSearchText}
-        autoFocus={hadClient}
         notes={
           clientNote
             ? {

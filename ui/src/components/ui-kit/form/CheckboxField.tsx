@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { type FieldValues, useController, useFormContext, useFormState } from "react-hook-form";
+import { type FieldValues, useController, useFormContext } from "react-hook-form";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ICON_SLOT } from "@/lib/controlClasses";
 import { ErrorLine, type FieldBase, useFieldError } from "./Field";
@@ -19,8 +19,10 @@ export function CheckboxField({
   const errorId = `${id}-error`;
   const error = useFieldError(name);
   const { control } = useFormContext<FieldValues>();
-  const { field } = useController({ control, name });
-  const { isSubmitting } = useFormState({ control });
+  const {
+    field,
+    formState: { isSubmitting },
+  } = useController({ control, name });
   const describedBy = [detail === undefined ? null : detailId, ...(notes?.ids ?? []), error ? errorId : null]
     .filter(Boolean)
     .join(" ");

@@ -1,4 +1,5 @@
 /** The client of a new matter (matters-ux.md §2.2): searched among clients and prospects, or chosen. */
+import { useState } from "react";
 import { useController, useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { type FieldBase, useReplaceQuickCreate } from "@/components/ui-kit";
@@ -58,7 +59,6 @@ export function ClientField({
   text,
   onTextChange,
   notes,
-  autoFocus,
 }: {
   client: ClientChoice | null;
   /** The typed text: kept while a client is chosen. */
@@ -66,14 +66,15 @@ export function ClientField({
   onTextChange: (text: string) => void;
   /** Lines under the search, gone once a client is chosen. */
   notes?: FieldBase["notes"];
-  /** `false`: the search appears without a move of the focus. */
-  autoFocus?: boolean;
 }) {
   const { setValue, clearErrors } = useFormContext<ClientValues>();
   const choose = (next: ClientChoice | null) => {
     clearErrors("client_id");
     setValue("client_id", next, { shouldDirty: true });
   };
+  // The search takes the focus once it replaces a client. As a modal opens, the dialog places it.
+  const [hadClient, setHadClient] = useState(client !== null);
+  if (client !== null && !hadClient) setHadClient(true);
   if (client) return <Chosen client={client} onChange={() => choose(null)} />;
   return (
     <RecordSearch
@@ -81,7 +82,7 @@ export function ClientField({
       label={t("clients.stage.client")}
       help={t("matters.new.client_fixed")}
       notes={notes}
-      autoFocus={autoFocus}
+      autoFocus={hadClient}
       placeholder={t("matters.new.client_placeholder")}
       text={text}
       onTextChange={onTextChange}

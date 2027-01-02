@@ -154,22 +154,17 @@ export function Field({
             {children}
           </>
         )}
+        {!errorBesideCounter && helpRow}
+        {notes?.content}
         {errorBesideCounter ? (
-          <>
-            {notes?.content}
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">{errorRow}</div>
-              <span id={helpId} className="shrink-0 text-[0.75rem]/[1.25rem] text-muted-foreground tabular-nums">
-                {counter}
-              </span>
-            </div>
-          </>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">{errorRow}</div>
+            <span id={helpId} className="shrink-0 text-[0.75rem]/[1.25rem] text-muted-foreground tabular-nums">
+              {counter}
+            </span>
+          </div>
         ) : (
-          <>
-            {helpRow}
-            {notes?.content}
-            {errorRow}
-          </>
+          errorRow
         )}
       </Wrapper>
     </FieldContext.Provider>

@@ -46,6 +46,12 @@ export function useMatterWrites(id: string) {
   );
 }
 
+/** Whether the value `id` was deleted from its list meanwhile. */
+export async function isValueGone(list: "practice_area" | "matter_status", id: string): Promise<boolean> {
+  const values = await unwrap(commands.mainRefList(list));
+  return !values.some((value) => value.id === id);
+}
+
 /**
  * What to say of a creation refused with `error`. `not_found` does not say what is gone: the client, else the practice
  * area or the status that was sent. Else it stays as it is: no active numbering scheme answers it too.
@@ -66,8 +72,7 @@ export async function explainCreateMissing(
     const id = input[field];
     if (!id) continue;
     try {
-      const values = await unwrap(commands.mainRefList(list));
-      if (!values.some((value) => value.id === id)) return referenceMissing(client, field);
+      if (await isValueGone(list, id)) return referenceMissing(client, field);
     } catch (unread) {
       return unread;
     }

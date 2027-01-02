@@ -34,6 +34,15 @@ export const areaTag = (id: string, code: string | null = null): AreaTag_Seriali
   active: true,
 });
 
+/** What `matter_reference_preview` answers: a reference, or the keys of what it lacks. */
+export const preview = (reference: string | null, ...keys: string[]): NumberingPreview_Serialize => ({
+  reference,
+  next_value: 1,
+  errors: keys.map((key) => ({ key, field: null })) as unknown as NumberingPreview_Serialize["errors"],
+});
+export const AREA_CODE = "numbering.area_code_missing";
+export const CLIENT_CODE = "numbering.client_short_code_missing";
+
 export function matter(fields: Partial<Matter> = {}): Matter {
   return {
     id: "m1",

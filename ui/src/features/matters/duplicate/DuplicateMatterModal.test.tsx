@@ -2,12 +2,11 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import type userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { NumberingPreview_Serialize } from "@/bindings";
 import { getToasts } from "@/components/ui-kit";
 import type { Matter } from "@/features/contacts/keys";
 import { namedRecord } from "@/test/clients";
 import { renderContactsApp } from "@/test/contactsApp";
-import { areaTag, matter, party } from "@/test/matters";
+import { AREA_CODE, areaTag, CLIENT_CODE, matter, party, preview } from "@/test/matters";
 import { FakeMattersApp, setUpMattersApp } from "@/test/mattersApp";
 import { registerDuplicateMatter } from "./register";
 
@@ -53,14 +52,6 @@ function source(fields: Partial<Matter> = {}, parties = 3) {
   }
 }
 
-const preview = (reference: string | null, ...keys: string[]): NumberingPreview_Serialize => ({
-  reference,
-  next_value: 1,
-  errors: keys.map((key) => ({ key, field: null })) as unknown as NumberingPreview_Serialize["errors"],
-});
-const AREA_CODE = "numbering.area_code_missing";
-const CLIENT_CODE = "numbering.client_short_code_missing";
-
 const dialog = () => screen.getByRole("dialog", { name: "Dupliquer le dossier" });
 const title = () => within(dialog()).getByRole("textbox", { name: /^Intitulé/ }) as HTMLInputElement;
 const area = () => within(dialog()).getByRole("combobox", { name: /^Domaine/ });
@@ -72,11 +63,15 @@ const button = (name: string | RegExp) => within(dialog()).getByRole("button", {
 const sent = () => app.matters.of("matter_duplicate") as { id: string; input: Record<string, unknown> }[];
 const toasts = () => getToasts().map((toast) => toast.message);
 
+async function openFromMenu(user: User) {
+  await user.click(await screen.findByRole("button", { name: "Actions sur le dossier" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Dupliquer le dossier" }));
+  await screen.findByRole("dialog", { name: "Dupliquer le dossier" });
+}
+
 async function open(path = "/dossiers/m1") {
   const rendered = await renderContactsApp(path);
-  await rendered.user.click(await screen.findByRole("button", { name: "Actions sur le dossier" }));
-  await rendered.user.click(await screen.findByRole("menuitem", { name: "Dupliquer le dossier" }));
-  await screen.findByRole("dialog", { name: "Dupliquer le dossier" });
+  await openFromMenu(rendered.user);
   return rendered;
 }
 
@@ -90,10 +85,18 @@ async function retitle(user: User) {
   await user.type(title(), "Bornage");
 }
 
-async function changeClient(user: User) {
-  await user.click(button("Changer"));
+async function pickBelvedere(user: User) {
   await user.type(clientSearch(), "belv");
   await user.click(await screen.findByRole("option", { name: /Société Belvédère/ }));
+}
+
+function archivedClientSource() {
+  source({ client: { ...SOURCE_CLIENT, archived_at: "2026-01-01T00:00:00.000Z" } });
+}
+
+async function changeClient(user: User) {
+  await user.click(button("Changer"));
+  await pickBelvedere(user);
   await waitFor(() => expect(area()).toHaveFocus());
 }
 
@@ -145,9 +148,7 @@ describe("the prefill", () => {
     const { user } = await open();
     await within(dialog()).findByText("Référence prévue : 2026-0002.");
     await user.click(button("Annuler"));
-    await user.click(await screen.findByRole("button", { name: "Actions sur le dossier" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Dupliquer le dossier" }));
-    await screen.findByRole("dialog", { name: "Dupliquer le dossier" });
+    await openFromMenu(user);
     expect(await within(dialog()).findByText("Référence prévue : 2026-0002.")).toBeInTheDocument();
   });
 
@@ -169,7 +170,7 @@ describe("the prefill", () => {
   });
 
   it("leaves an archived client out, says why, and leads to its page", async () => {
-    source({ client: { ...SOURCE_CLIENT, archived_at: "2026-01-01T00:00:00.000Z" } });
+    archivedClientSource();
     const { user, router } = await open();
     expect(clientSearch()).toHaveValue("");
     const line = /La fiche de Hélène Aubry est archivée\. Choisissez un autre client/;
@@ -180,25 +181,23 @@ describe("the prefill", () => {
   });
 
   it("keeps the focus on the selected title with no client, and gives it to the search on « Changer »", async () => {
-    source({ client: { ...SOURCE_CLIENT, archived_at: "2026-01-01T00:00:00.000Z" } });
+    archivedClientSource();
     const { user } = await open();
     await waitFor(() => expect(title()).toHaveFocus());
     expect([title().selectionStart, title().selectionEnd]).toEqual([0, "Divorce Aubry (copie)".length]);
     await user.keyboard("Bail");
     expect(title()).toHaveValue("Bail");
-    await user.type(clientSearch(), "belv");
-    await user.click(await screen.findByRole("option", { name: /Société Belvédère/ }));
+    await pickBelvedere(user);
     await user.click(button("Changer"));
     expect(clientSearch()).toHaveFocus();
   });
 
   it("requires a client, and drops the line once one is chosen", async () => {
-    source({ client: { ...SOURCE_CLIENT, archived_at: "2026-01-01T00:00:00.000Z" } });
+    archivedClientSource();
     const { user } = await open();
     await user.click(button("Dupliquer"));
     expect(await within(dialog()).findByText("Ce champ est obligatoire.")).toBeInTheDocument();
-    await user.type(clientSearch(), "belv");
-    await user.click(await screen.findByRole("option", { name: /Société Belvédère/ }));
+    await pickBelvedere(user);
     expect(within(dialog()).queryByText(/est archivée/)).not.toBeInTheDocument();
     expect(within(dialog()).getByText("Vous changez de client : les parties restent les mêmes.")).toBeInTheDocument();
   });

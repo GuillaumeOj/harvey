@@ -3,20 +3,14 @@ import { z } from "zod";
 import type { MatterDuplicate_Deserialize } from "@/bindings";
 import { t } from "@/i18n";
 import type { Matter } from "../../contacts/keys";
-import type { ClientChoice } from "../create/matterForm";
-import type { ReferenceDraft } from "../create/reference";
+import { type ClientChoice, matterSchema } from "../create/matterForm";
 import { TITLE_MAX_LENGTH } from "../matterFields";
 
 /** Each field is named as the one the server puts its errors on. */
-export const duplicateSchema = z.object({
-  title: z.string().trim().min(1, "validation.matter.title_required"),
-  client_id: z.custom<ClientChoice | null>((value) => value !== null && value !== undefined, "form.required"),
-  /** `""` for none. */
-  practice_area_id: z.string(),
-  /** Never typed here: the reference block needs it. */
-  reference: z.custom<ReferenceDraft>(),
-  copy_parties: z.boolean(),
-});
+export const duplicateSchema = matterSchema
+  // `reference` is never typed here: the reference block needs it.
+  .pick({ title: true, client_id: true, practice_area_id: true, reference: true })
+  .extend({ copy_parties: z.boolean() });
 export type DuplicateValues = z.input<typeof duplicateSchema>;
 
 const copyTitle = (title: string): string => t("matters.duplicate.copy_title", { title });
