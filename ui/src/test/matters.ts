@@ -34,6 +34,15 @@ export const areaTag = (id: string, code: string | null = null): AreaTag_Seriali
   active: true,
 });
 
+/** What `matter_reference_preview` answers: a reference, or the keys of what it lacks. */
+export const preview = (reference: string | null, ...keys: string[]): NumberingPreview_Serialize => ({
+  reference,
+  next_value: 1,
+  errors: keys.map((key) => ({ key, field: null })) as unknown as NumberingPreview_Serialize["errors"],
+});
+export const AREA_CODE = "numbering.area_code_missing";
+export const CLIENT_CODE = "numbering.client_short_code_missing";
+
 export function matter(fields: Partial<Matter> = {}): Matter {
   return {
     id: "m1",
@@ -168,6 +177,12 @@ export class FakeMatters extends FakeBackend {
     }
     const record = this.matters.get(id);
     if (!record) throw { kind: "not_found" };
+    if (cmd === "matter_duplicate") {
+      const { title } = args.input as { title: string };
+      const copy = matter({ id: `n${this.stamp()}`, title, reference: "2026-0002" });
+      this.add(copy);
+      return structuredClone(copy);
+    }
     if (cmd === "matter_get") return structuredClone(record);
     if (cmd === "matter_archive") return this.change(id, { archived_at: STAMP });
     if (cmd === "matter_restore") return this.change(id, { archived_at: null });

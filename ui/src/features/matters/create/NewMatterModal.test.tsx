@@ -2,13 +2,12 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { NumberingPreview_Serialize } from "@/bindings";
 import { getToasts } from "@/components/ui-kit";
 import { todayLocalDate } from "@/lib/format";
 import { events } from "@/lib/ipc";
 import { namedRecord } from "@/test/clients";
 import { press, renderContactsApp, stubGridViewport } from "@/test/contactsApp";
-import { matter } from "@/test/matters";
+import { AREA_CODE, CLIENT_CODE, matter, preview } from "@/test/matters";
 import { FakeMattersApp, setUpMattersApp } from "@/test/mattersApp";
 import { openNewMatter } from "./register";
 
@@ -31,14 +30,6 @@ afterEach(async () => {
   await tearDown();
   vi.restoreAllMocks();
 });
-
-const preview = (reference: string | null, ...keys: string[]): NumberingPreview_Serialize => ({
-  reference,
-  next_value: 1,
-  errors: keys.map((key) => ({ key, field: null })) as unknown as NumberingPreview_Serialize["errors"],
-});
-const AREA_CODE = "numbering.area_code_missing";
-const CLIENT_CODE = "numbering.client_short_code_missing";
 
 const dialog = () => screen.getByRole("dialog", { name: "Nouveau dossier" });
 const clientSearch = () => within(dialog()).getByRole("combobox", { name: /^Client/ });

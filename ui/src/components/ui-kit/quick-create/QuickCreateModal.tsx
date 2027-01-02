@@ -31,6 +31,9 @@ import { openQuickCreate, QuickCreateReturnTo } from "./host";
 /** Thrown by `onSubmit` for a failure its own fields already show: no banner. */
 export class ShownError extends Error {}
 
+/** Thrown by `onSubmit` for a failure that no `AppError` key words: its message goes in the banner. */
+export class BannerError extends Error {}
+
 export interface QuickCreateModalProps<V extends FieldValues> {
   title: MessageKey;
   form: UseFormReturn<V>;
@@ -184,7 +187,7 @@ export function QuickCreateModal<V extends FieldValues>({
       onOpenChange(false);
     } catch (error) {
       if (!(error instanceof ShownError) && !mapAppErrorToForm(error, form)) {
-        setBanner(formatAppError(error));
+        setBanner(error instanceof BannerError ? error.message : formatAppError(error));
         // After the unlock re-renders the footer.
         setTimeout(() => submitRef.current?.focus(), 0);
       }

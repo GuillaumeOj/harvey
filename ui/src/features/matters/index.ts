@@ -4,6 +4,7 @@ import { registerClientMattersTab } from "./client/register";
 import { registerMatterModal } from "./create/register";
 import { registerPartiesTab } from "./detail/partiesTab";
 import { registerSummaryTab } from "./detail/summary";
+import { registerDuplicateMatter } from "./duplicate/register";
 import { matterMentionSource } from "./mentions";
 
 registerMentionSource(matterMentionSource);
@@ -11,3 +12,4 @@ registerMatterModal();
 registerSummaryTab();
 registerPartiesTab();
 registerClientMattersTab();
+registerDuplicateMatter();
