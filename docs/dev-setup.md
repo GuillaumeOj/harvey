@@ -11,6 +11,7 @@ Harvey targets macOS 14+ on Apple silicon (NFR-06). Linux is used by CI only, wi
 - [rustup](https://rustup.rs). The toolchain is pinned in `rust-toolchain.toml` and installs itself on the first
   `cargo` call. `scripts/fmt.sh` uses the nightly pinned in `rustfmt-nightly.toolchain`.
 - [bun](https://bun.sh), the version in the root `package.json` (`packageManager`).
+- [Git LFS](https://git-lfs.com) (`brew install git-lfs`), then [its setup](#6-git-lfs).
 
 ```sh
 bun install --frozen-lockfile
@@ -279,6 +280,7 @@ bunx lefthook install
   `scripts/sqlfluff.sh fix` + `lint` (migrations), markdownlint-cli2 (Markdown), `scripts/yamllint.sh` (YAML),
   `scripts/swift-format.sh format` + `lint` (Swift), and `bun scripts/deps-exact.ts` when a dependency or toolchain
   file is staged. Formatters re-stage the files they fix; linters block the commit.
+- **pre-push**: `git lfs pre-push` only (`.lefthook/pre-push/git-lfs.sh`), which uploads the [Git LFS](#6-git-lfs) objects. It checks nothing.
 - **check** (on demand): the same as `bun run check` (below).
 - **check-all** (parallel, on demand): clippy with `-D warnings`, the UI typecheck, `cargo test` with `fake-platform`,
   and the UI tests, on the whole repository. Heavy: CI runs all of it.
@@ -300,8 +302,9 @@ integration branch on a team branch, else `origin/main`, then `main`), plus stag
 Format and lint fix what they can and stage nothing. Then come the typechecks, the nearest tests and, for each changed
 crate, clippy. Steps run one at a time, and what the run does not cover is listed as "left to CI".
 
-No hook runs on `git push`: the push stays fast and CI is the gate for clippy, tests and typecheck. To get the checks
-back on push locally, create an untracked `lefthook-local.yml` (git ignores it):
+No check runs on `git push`: the push stays fast and CI is the gate for clippy, tests and typecheck. To get the checks
+back on push locally, create an untracked `lefthook-local.yml` (git ignores it). Its commands run beside the LFS
+upload of `pre-push`; do not `skip` that hook, which would push without the images:
 
 ```yaml
 pre-push:
@@ -319,12 +322,62 @@ pre-push:
         PERF_BUDGET_FACTOR: "5"
 ```
 
-Keep the commands in step with `check-all` in `lefthook.yml`, then run `bunx lefthook install` again: lefthook only
-wires the git hooks that the merged config defines when it installs.
+Keep the commands in step with `check-all` in `lefthook.yml`.
 
 Generated files are never linted: `brand/generated/`, `ui/src/bindings.ts`, `.sqlx/`, `Package.resolved`,
 `bun.lock`, `Cargo.lock`. `scripts/swift-format.sh` also skips `scripts/fixtures/`: the `Package.swift` test data
 for `deps-exact` is deliberately written in forms swift-format rejects (e.g. a `.package` entry split over two lines).
+
+### 6. Git LFS
+
+The PNGs under `.orchestrator/` are stored with [Git LFS](https://git-lfs.com): git keeps a small pointer, and the
+image is uploaded and downloaded apart. The app's own PNGs (`brand/`) stay in git. Once per clone, from any of its
+worktrees:
+
+```sh
+brew install git-lfs
+bunx lefthook install   # first: with no `pre-push` hook, git-lfs adds hooks of its own
+scripts/setup-lfs.sh
+git lfs pull   # in each worktree where images were checked out before this, as text
+```
+
+The script writes the LFS filter to the repository's config, shared by all its worktrees, with the absolute path of
+`git-lfs`. Do not run `git lfs install` instead: it writes the global config, which a tool that has its own (an agent)
+does not read. `--worktree` sets up the current worktree only.
+
+Where neither `.git/lfs` nor the index can be written (a sandboxed agent), the filter writes its files under `$TMPDIR`,
+and still reads the images that `.git/lfs` holds, so that `git status` and `git diff` still work. Nothing can be staged
+there. Run the script again in a clone that was set up without
+this fallback.
+
+The upload runs in the lefthook `pre-push` hook (step 5). The images are not uploaded, and are then missing on the
+server, when:
+
+- `git push --no-verify` or `LEFTHOOK=0 git push` skips the hook;
+- the hook does not find lefthook (no `bun install` in the worktree): it prints `Can't find lefthook in PATH` and lets
+  the push go on;
+- the checkout you push from has a `lefthook.yml` without the `pre-push` entry (a branch, or a `main`, older than it).
+
+In each case, send them with `git lfs push origin <branch>`.
+
+If git-lfs did add `post-checkout`, `post-commit` and `post-merge` hooks, delete them from `.git/hooks`: they are for file
+locking, unused here, and fail where `git-lfs` is not in `PATH` (an app started from the Finder), so that `git switch`
+and `git worktree add` report a failure.
+
+#### A branch with raw PNGs
+
+A branch that added PNGs before they went to LFS, or from a clone without the filter, holds the images themselves, and
+CI refuses it. Bring `main` in first (an older branch has neither the script nor the hook), do the setup above if this
+clone has not had it, then:
+
+```sh
+git add --renormalize .orchestrator
+git commit -m "chore: store the PNGs with Git LFS"
+git lfs fsck --pointers HEAD
+```
+
+CI only checks the last commit: the raw images stay in the branch's history, and reach `main` with it unless the
+pull request is squashed.
 
 ### SQL migrations and the FTS5 / trigger convention
 
