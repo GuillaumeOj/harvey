@@ -225,8 +225,8 @@ Résumé   Parties
 - **Reference line:** mono, muted, selectable, not editable here. Right: `timer` slot, `pin` slot, « … » named
   « Actions sur le dossier ». Empty slots: nothing (D4). Filled frames: a secondary button « Démarrer le chrono » and a
   `pin` icon button, as stand-ins for #74 and #85 *(proposal for ui; not catalog strings)*.
-- **Title:** `titre-page`, in the `h1`, a wrapping field that reads as text (#58 §8), no line breaks. Saves on blur, `↩`
-  or 600 ms; `Échap` reverts. 200 characters, counter from 160. Long titles wrap; never truncated.
+- **Title:** `titre-page`, in the `h1`, a wrapping field that reads as text (#58 §8), no line breaks. Saves on blur
+  or `↩`, not while typing (a half-typed title would show in every list); `Échap` reverts. 200 characters, counter from 160. Long titles wrap; never truncated.
 - **Values row:** label above value (`legende`), `gap` 24px, wraps.
 
 | Label | Value |
