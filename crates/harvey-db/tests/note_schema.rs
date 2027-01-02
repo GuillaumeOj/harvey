@@ -8,7 +8,7 @@ use harvey_db::id::Id;
 use harvey_db::migrate::{MigrationOutcome, NoopHooks, run, testing};
 use harvey_db::repos::client::{self as clients, Owner};
 use harvey_db::repos::note::{self as notes, NoteRow};
-use harvey_db::repos::{matter as matters, person as persons, ref_value as ref_values};
+use harvey_db::repos::{person as persons, ref_value as ref_values};
 use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
 use sqlx::SqliteConnection;
 
@@ -26,10 +26,7 @@ async fn owner(c: &mut SqliteConnection, reference: &str) -> (Id, Id) {
     let contact = person("Secretname", "secretname");
     persons::insert(c, &contact).await.unwrap();
     let client = add_client(c, Owner::Person(contact.id)).await;
-    let status = add_value(c, "matter_status", Some("open"), 0).await;
-    let row = matter(client, status, reference);
-    matters::insert(c, &row).await.unwrap();
-    (client, row.id)
+    (client, add_matter(c, client, reference).await)
 }
 
 async fn values(c: &mut SqliteConnection) -> Values {
@@ -47,19 +44,11 @@ async fn values(c: &mut SqliteConnection) -> Values {
 
 fn note(v: &Values, client_id: Option<Id>, matter_id: Option<Id>) -> NoteRow {
     NoteRow {
-        id: Id::new(),
-        client_id,
-        matter_id,
-        type_id: v.kind,
-        occurred_at: at(T0),
         duration_s: Some(0),
         title: "Secrettitle".into(),
-        created_at: at(T0),
-        updated_at: at(T0),
-        created_by: harvey_db::id::SEEDED_USER_ID,
-        updated_by: harvey_db::id::SEEDED_USER_ID,
         body_text: Some("Secretbody".into()),
         body_json: Some(r#"["Secretbody"]"#.into()),
+        ..common::note(v.kind, client_id, matter_id)
     }
 }
 

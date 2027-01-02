@@ -174,7 +174,7 @@ pub struct NotePage {
 }
 
 /// A note with its type, its client's contact and its matter. Each join finds one row at most.
-const FROM: &str = "note AS n \
+const JOINS: &str = "\
     INNER JOIN ref_value AS ty ON ty.id = n.type_id \
     LEFT JOIN client AS cl ON cl.id = n.client_id \
     LEFT JOIN person AS p ON p.id = cl.person_id \
@@ -207,7 +207,7 @@ fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &NoteQuery) {
         }
     }
     push_in(sql, "n.matter_id", query.matter_id);
-    // Under an owner, its index gives the order; without one, the index of the types spares a scan.
+    // The types stay off their index under an owner, whose indexes narrow more; without an owner, theirs spares a scan.
     let type_column = if query.client_id.is_some() || query.matter_id.is_some() {
         "+n.type_id"
     } else {
@@ -217,30 +217,43 @@ fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &NoteQuery) {
     if let Some(from) = query.from {
         sql.push(" AND n.occurred_at >= ").push_bind(from);
     }
-    if let Some(before) = query.before {
-        sql.push(" AND n.occurred_at < ").push_bind(before);
-    }
-    if let Some(cursor) = query.cursor {
-        sql.push(" AND (n.occurred_at, n.id) < (")
-            .push_bind(cursor.occurred_at)
-            .push(", ")
-            .push_bind(cursor.id)
-            .push(")");
+    // One upper bound, the narrower one: given both, SQLite could seek to `before` and read every previous page again.
+    match (query.cursor, query.before) {
+        (Some(cursor), before) if before.is_none_or(|before| cursor.occurred_at < before) => {
+            sql.push(" AND (n.occurred_at, n.id) < (")
+                .push_bind(cursor.occurred_at)
+                .push(", ")
+                .push_bind(cursor.id)
+                .push(")");
+        }
+        (_, Some(before)) => {
+            sql.push(" AND n.occurred_at < ").push_bind(before);
+        }
+        _ => {}
     }
 }
 
 /// The statement of [`list`], after `prefix` (`EXPLAIN QUERY PLAN` in tests). It reads one row more than the page, to
-/// know whether another page follows.
+/// know whether another page follows. The ids of the page come first: when the matches have to be sorted, only the
+/// notes of the page are joined and have the start of their body read.
 fn list_query(prefix: &str, query: &NoteQuery) -> QueryBuilder<Sqlite> {
-    let mut sql =
-        QueryBuilder::<Sqlite>::new(format!("{prefix}SELECT {} FROM {FROM}", list_columns()));
+    const ORDER: &str = " ORDER BY n.occurred_at DESC, n.id DESC";
+    let mut sql = QueryBuilder::<Sqlite>::new(format!(
+        "{prefix}SELECT {} FROM (SELECT n.id FROM note AS n",
+        list_columns()
+    ));
     push_filter(&mut sql, query);
-    sql.push(" ORDER BY n.occurred_at DESC, n.id DESC LIMIT ")
-        .push_bind(i64::from(query.limit) + 1);
+    sql.push(ORDER)
+        .push(" LIMIT ")
+        .push_bind(i64::from(query.limit) + 1)
+        // `CROSS JOIN` keeps the page as the outer loop.
+        .push(") AS page CROSS JOIN note AS n ON n.id = page.id ")
+        .push(JOINS)
+        .push(ORDER);
     sql
 }
 
-/// One page of the notes of `query`, the latest first, then by id descending. No body is read.
+/// One page of the notes of `query`, the latest first, then by id descending. Of a body, a page reads the excerpt only.
 ///
 /// # Errors
 ///
@@ -272,7 +285,10 @@ pub async fn get_listed(
     conn: &mut SqliteConnection,
     id: Id,
 ) -> Result<Option<NoteListRow>, DbError> {
-    let sql = format!("SELECT {} FROM {FROM} WHERE n.id = ?", list_columns());
+    let sql = format!(
+        "SELECT {} FROM note AS n {JOINS} WHERE n.id = ?",
+        list_columns()
+    );
     sqlx::query(AssertSqlSafe(sql))
         .bind(id)
         .fetch_optional(conn)
@@ -398,7 +414,7 @@ mod tests {
         NoteQuery {
             type_ids: vec![Id::new(), Id::new()],
             from: Some(at),
-            before: Some(at),
+            before: Some("2026-02-01T00:00:00.000Z".parse().unwrap()),
             cursor: Some(NoteCursor {
                 occurred_at: at,
                 id: Id::new(),
@@ -428,11 +444,16 @@ mod tests {
             ..everything()
         };
         for (query, index) in [(matter, BY_MATTER), (client_only, BY_CLIENT)] {
-            for query in [narrowed(&query), query] {
+            for query in [narrowed(&query), query.clone()] {
                 let plan = plan(&query).await;
                 assert!(has(&plan, index), "{plan:?}");
-                assert!(!has(&plan, "TEMP B-TREE FOR ORDER BY"), "{plan:?}");
+                // Nothing is sorted to pick the ids; only the page itself may be, once joined.
+                let mut picked = plan.iter().take_while(|line| *line != "SCAN page");
+                assert!(!picked.any(|line| line.contains("TEMP B-TREE")), "{plan:?}");
             }
+            // A later page seeks to its cursor, not to the end of the range.
+            let later = plan(&narrowed(&query)).await;
+            assert!(has(&later, "(occurred_at,id)<(?,?)"), "{later:?}");
         }
     }
 

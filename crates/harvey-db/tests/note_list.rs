@@ -3,10 +3,10 @@
 mod common;
 
 use common::*;
-use harvey_db::id::{Id, SEEDED_USER_ID};
+use harvey_db::id::Id;
 use harvey_db::repos::client::Owner;
 use harvey_db::repos::note::{self as notes, NoteCursor, NoteListRow, NoteQuery, NoteRow};
-use harvey_db::repos::{company as companies, matter as matters, person as persons};
+use harvey_db::repos::{company as companies, person as persons};
 use sqlx::SqliteConnection;
 
 struct Values {
@@ -18,13 +18,6 @@ struct Values {
     /// A company, with the matter `other_matter`.
     other_client: Id,
     other_matter: Id,
-}
-
-async fn matter_of(c: &mut SqliteConnection, client: Id, reference: &str) -> Id {
-    let status = add_value(c, "matter_status", Some("open"), 0).await;
-    let row = matter(client, status, reference);
-    matters::insert(c, &row).await.unwrap();
-    row.id
 }
 
 async fn values(c: &mut SqliteConnection) -> Values {
@@ -39,28 +32,17 @@ async fn values(c: &mut SqliteConnection) -> Values {
         call: add_value(c, "note_type", None, 0).await,
         meeting: add_value(c, "note_type", None, 1).await,
         client,
-        matter: matter_of(c, client, "REF-1").await,
+        matter: add_matter(c, client, "REF-1").await,
         other_client,
-        other_matter: matter_of(c, other_client, "REF-2").await,
+        other_matter: add_matter(c, other_client, "REF-2").await,
     }
 }
 
 /// A note of type `call` that occurred at `when`.
 fn note(v: &Values, client_id: Option<Id>, matter_id: Option<Id>, when: &str) -> NoteRow {
     NoteRow {
-        id: Id::new(),
-        client_id,
-        matter_id,
-        type_id: v.call,
         occurred_at: at(when),
-        duration_s: None,
-        title: String::new(),
-        created_at: at(T0),
-        updated_at: at(T0),
-        created_by: SEEDED_USER_ID,
-        updated_by: SEEDED_USER_ID,
-        body_text: None,
-        body_json: None,
+        ..common::note(v.call, client_id, matter_id)
     }
 }
 
@@ -216,7 +198,12 @@ async fn a_row_carries_its_type_what_it_names_and_an_excerpt() {
         (first.title.as_str(), first.duration_s),
         ("Titre", Some(900))
     );
-    assert_eq!(first.excerpt, body.chars().take(300).collect::<String>());
+    assert_eq!(
+        first.excerpt,
+        body.chars()
+            .take(notes::EXCERPT_CHARS as usize)
+            .collect::<String>()
+    );
     assert_eq!(first.occurred_at, full.occurred_at);
     assert_eq!(first.updated_at, full.updated_at);
     let client = first.client.as_ref().unwrap();
@@ -284,9 +271,12 @@ async fn pages_over_equal_instants_neither_repeat_nor_skip() {
 
     for client_id in [None, Some(v.client)] {
         for limit in [1, 2, 4, 6] {
+            // With a range too: a later page keeps both its bounds.
             let query = NoteQuery {
                 client_id,
                 limit,
+                from: Some(at(DAY_2)),
+                before: Some(at(DAY_3)),
                 ..everything()
             };
             let pages = pages(&mut c, &query).await;

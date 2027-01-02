@@ -453,7 +453,8 @@ Indexes: `ix_note_matter_id_occurred_at_id` and `ix_note_client_id_occurred_at_i
 after the owner, the order of the list; `ix_note_type_id`.
 
 The list (`repos::note::list`) is paged by a keyset on `(occurred_at, id)`, with no total, and reads the first 300
-characters of `body_text`, never a body. Without a client, a matter or a type, it scans the table and sorts it.
+characters of `body_text`, never a body. A client with the notes of its matters reads both owner indexes, then sorts.
+Without a client, a matter or a type, it scans the table and sorts it.
 
 ## Writing a migration
 
