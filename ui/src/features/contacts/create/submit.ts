@@ -23,6 +23,12 @@ export function onFormField(error: unknown, points: readonly ContactPointInput[]
   return kind ? new IpcError({ ...appError, field: kind }) : error;
 }
 
+/** The refusal of a contact created with something else, put on its field under `prefix` (`new_person`). */
+export function underPrefix(error: unknown, prefix: string, points: readonly ContactPointInput[]): unknown {
+  const mapped = appErrorOf(onFormField(error, points));
+  return mapped?.kind === "validation" ? new IpcError({ ...mapped, field: `${prefix}.${mapped.field}` }) : error;
+}
+
 /** The filled fields only. */
 export function filled<K extends string>(values: Record<K, string>): Partial<Record<K, string>> {
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== "")) as Partial<Record<K, string>>;

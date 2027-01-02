@@ -3,7 +3,14 @@
  * dossier » and the party dialog (#73): searched, chosen, or created with what is being made.
  */
 import { type ReactNode, type Ref, useId, useRef, useState } from "react";
-import { type FieldValues, useController, useFormContext } from "react-hook-form";
+import {
+  type FieldValues,
+  type Path,
+  type PathValue,
+  type UseFormReturn,
+  useController,
+  useFormContext,
+} from "react-hook-form";
 import { ENTITY_ICONS } from "@/components/editor/mentions/entity-icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,11 +43,13 @@ interface SearchControlProps {
   onTextChange: (text: string) => void;
   search: (query: string) => Promise<ComboboxSearchResult>;
   onChoose: (option: ComboboxOption) => void;
+  /** `false`: the field appears without a move of the focus (the party dialog, on a switch of kind). */
+  autoFocus?: boolean | undefined;
   /** The text that matched nothing (`""` in an empty database), `null` once something is found or a search fails. */
   onEmpty: (query: string | null) => void;
 }
 
-function SearchControl({ name, search, onChoose, onEmpty, ...props }: SearchControlProps) {
+function SearchControl({ name, search, onChoose, onEmpty, autoFocus = true, ...props }: SearchControlProps) {
   const { control } = useFormContext<FieldValues>();
   const { field } = useController({ control, name });
   /** The last text searched: an answer to an earlier one that arrives after it says nothing. */
@@ -51,7 +60,7 @@ function SearchControl({ name, search, onChoose, onEmpty, ...props }: SearchCont
       {...useFieldControl()}
       ref={field.ref}
       mode="choice"
-      autoFocus
+      autoFocus={autoFocus}
       maxLength={SEARCH_MAX_LENGTH}
       placeholder={placeholder}
       value={null}
@@ -138,6 +147,7 @@ interface ContactSearchProps {
   noMatch: string;
   /** Those searched and offered for creation. */
   kinds?: readonly ContactEntity[];
+  autoFocus?: boolean;
   text: string;
   onTextChange: (text: string) => void;
   onChoose: (contact: ContactChoice) => void;
@@ -242,6 +252,28 @@ export function ChosenContact(props: ChosenContactProps) {
       {field !== undefined && <ChosenError id={`${id}-error`} name={field} />}
     </div>
   );
+}
+
+/**
+ * Puts the search text in « Nom » of a contact about to be created (`new_person`, `new_company`): a new search text
+ * replaces what was last put there, unless the user changed it. `forget`: once the form has been emptied.
+ */
+export function useNamePrefill<V extends FieldValues>(form: UseFormReturn<V>) {
+  const prefilled = useRef({ person: "", company: "" });
+  return {
+    prefill(kind: ContactEntity, searchText: string) {
+      const name = (kind === "person" ? "new_person.last_name" : "new_company.name") as Path<V>;
+      const text = searchText.trim();
+      const current: string = form.getValues(name);
+      if (current === "" || current === prefilled.current[kind]) {
+        form.setValue(name, text as PathValue<V, Path<V>>, { shouldDirty: true });
+        prefilled.current[kind] = text;
+      }
+    },
+    forget(kind: ContactEntity) {
+      prefilled.current[kind] = "";
+    },
+  };
 }
 
 /** The heading of a contact created with the record, and the way back to the search. */

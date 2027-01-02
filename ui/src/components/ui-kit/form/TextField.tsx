@@ -21,9 +21,12 @@ export interface TextFieldProps extends FieldBase {
   autoFocus?: boolean;
   type?: "text" | "email" | "tel" | "url";
   placeholder?: string;
+  /** For a number read digit by digit (a docket number). */
+  mono?: boolean;
 }
 
 interface ControlProps {
+  mono: boolean;
   name: string;
   maxLength: number | undefined;
   autoFocus: boolean | undefined;
@@ -31,7 +34,7 @@ interface ControlProps {
   placeholder: string | undefined;
 }
 
-function TextControl({ name, maxLength, autoFocus, type, placeholder }: ControlProps) {
+function TextControl({ name, maxLength, autoFocus, type, placeholder, mono }: ControlProps) {
   const { control, setError, getValues, getFieldState } = useFormContext<FieldValues>();
   const { field } = useController({ control, name });
   const attrs = useFieldControl();
@@ -46,6 +49,7 @@ function TextControl({ name, maxLength, autoFocus, type, placeholder }: ControlP
       placeholder={placeholder}
       autoFocus={autoFocus}
       autoComplete="off"
+      {...(mono && { className: "font-mono" })}
       onChange={(event) => {
         const next = event.target.value;
         const pasted = (event.nativeEvent as InputEvent).inputType === "insertFromPaste";
@@ -73,13 +77,20 @@ function TextControl({ name, maxLength, autoFocus, type, placeholder }: ControlP
 }
 
 /** Single-line text. */
-export function TextField({ maxLength, autoFocus, type, placeholder, ...base }: TextFieldProps) {
+export function TextField({ maxLength, autoFocus, type, placeholder, mono = false, ...base }: TextFieldProps) {
   const { control } = useFormContext<FieldValues>();
   const value: unknown = useWatch({ control, name: base.name });
   const counter = counterText(typeof value === "string" ? value.length : 0, maxLength);
   return (
     <Field {...base} counter={counter}>
-      <TextControl name={base.name} maxLength={maxLength} autoFocus={autoFocus} type={type} placeholder={placeholder} />
+      <TextControl
+        name={base.name}
+        maxLength={maxLength}
+        autoFocus={autoFocus}
+        type={type}
+        placeholder={placeholder}
+        mono={mono}
+      />
     </Field>
   );
 }

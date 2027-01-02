@@ -1,4 +1,5 @@
 // The whole app on the matters, over `FakeMatters` beside the fakes of contacts and clients.
+import { personName } from "@/features/contacts/keys";
 import { registerMatterModal } from "@/features/matters/create/register";
 import { status } from "./clients";
 import { FakeApp, refValue, setUpClientsApp } from "./clientsApp";
@@ -23,6 +24,24 @@ export class FakeMattersApp extends FakeApp {
       refValue("practice_area", "family", "Famille", 0),
       refValue("practice_area", "rural", "Droit rural", 1),
     ];
+    this.contacts.refs.party_role = [
+      refValue("party_role", "defendant", "Défendeur", 0, { is_default: true }),
+      refValue("party_role", "opponent", "Partie adverse", 1),
+      refValue("party_role", "witness", "Témoin", 2, { active: false, in_use: true }),
+    ];
+    // The parties name the persons and companies of the fake of contacts.
+    this.matters.contactOf = (kind, id) => {
+      const record = (kind === "person" ? this.contacts.persons : this.contacts.companies).get(id);
+      if (!record) return undefined;
+      const display_name = "name" in record ? record.name : personName(record);
+      return { display_name, archived: record.archived_at !== null };
+    };
+    this.matters.partyRole = (id) => {
+      const value = this.contacts.refs.party_role?.find((role) => role.id === id);
+      if (!value) throw { kind: "not_found" };
+      const { label, color, semantic, active } = value;
+      return { id, label, color: color ?? "indigo", semantic, active };
+    };
     // Again: `matters` was built after the base class listened.
     this.listen();
   }

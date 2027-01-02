@@ -10,7 +10,13 @@ import { INLINE_LINK } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
 import { IpcError } from "@/lib/ipc";
 import { useRefList } from "@/lib/reference/useRefList";
-import { ChosenContact, type ContactChoice, ContactSearch, NewContactHeading } from "../../contacts/ContactPicker";
+import {
+  ChosenContact,
+  type ContactChoice,
+  ContactSearch,
+  NewContactHeading,
+  useNamePrefill,
+} from "../../contacts/ContactPicker";
 import { CompanyFields, companyDraft } from "../../contacts/create/NewCompanyModal";
 import { PersonFields, personDraft } from "../../contacts/create/NewPersonModal";
 import { useDuplicateAdvice } from "../../contacts/create/useDuplicateAdvice";
@@ -101,8 +107,7 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
   // ---- Contact --------------------------------------------------------------------------------------------------
 
   const [searchText, setSearchText] = useState("");
-  /** What was last put in « Nom » of each kind: replaced by a new search text, unless the user changed it. */
-  const prefilled = useRef({ person: "", company: "" });
+  const { prefill } = useNamePrefill(form);
 
   /** Whom the billing values were typed for: a search in between changes nothing. */
   const billingOwner = useRef(contact?.id);
@@ -121,13 +126,7 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
     form.setValue("mode", next, { shouldDirty: true });
   };
   const startNew = (kind: ContactEntity) => {
-    const name = kind === "person" ? "new_person.last_name" : "new_company.name";
-    const text = searchText.trim();
-    const current = form.getValues(name);
-    if (current === "" || current === prefilled.current[kind]) {
-      form.setValue(name, text, { shouldDirty: true });
-      prefilled.current[kind] = text;
-    }
+    prefill(kind, searchText);
     show(kind === "person" ? "new_person" : "new_company", null);
   };
 

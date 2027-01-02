@@ -9,7 +9,7 @@ import { getToasts } from "@/components/ui-kit";
 import { doc, texts } from "@/test/autosave";
 import { press, renderContactsApp } from "@/test/contactsApp";
 import { typeAtEnd } from "@/test/editor";
-import { matter } from "@/test/matters";
+import { areaTag, matter } from "@/test/matters";
 import { FakeMattersApp, setUpMattersApp } from "@/test/mattersApp";
 import fixture from "../../../../tests/fixtures/long-note-50p.json";
 import { registerMatterAction, registerMatterHeaderSlot, registerMatterTab } from "./registry";
@@ -131,6 +131,12 @@ describe("the header", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(title()).toHaveValue("Divorce Martin en cours");
     expect(title().selectionStart).toBe(3);
+  });
+
+  it("says that the area of the matter is deactivated", async () => {
+    app.matters.change("m1", { practice_area: { ...areaTag("old"), label: "Ancien domaine", active: false } });
+    await open();
+    expect(field("Domaine")).toHaveTextContent(/Ancien domaine\s*désactivé/);
   });
 
   it("saves the status, the area and the opening date", async () => {
