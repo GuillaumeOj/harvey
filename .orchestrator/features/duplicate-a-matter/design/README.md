@@ -27,7 +27,7 @@ Two masters are new, on **Components**, in « Controls and forms »:
 
 | Master | Variants | In code |
 | --- | --- | --- |
-| `Form / Field note` | `Link=no`, `Link=yes` | an entry of `notes` of `Field` |
+| `Form / Field note` | `Link=no`, `Link=yes` | the hint of the reference block of #73, as one shared component, passed in `notes` of `Field` |
 | `Form / Checkbox field` | `Checked=on`, `Checked=off`; the detail and the note can be hidden | `CheckboxField` of the form kit (`duplicate-ux.md` §8) |
 
 `Matter / Reference block` of #73 is not changed. Its instances here hide the button and replace the hints that offer to
@@ -49,29 +49,31 @@ The 30rem `QuickCreateModal`, 16 px between fields.
 | Archived source | `FormBanner tone="info"`, between that line and « Intitulé » |
 | Selected title | the system selection. The frames draw it in `marque/primaire-teinte-appuye` |
 | « Domaine » | full width |
-| No party | « Aucune partie. », `corps text-muted-foreground`, no label |
+| No party | `corps text-muted-foreground`, no label |
+| Submitting | the kit dims the whole body to 60 %; no field adds its own opacity |
 
 ### Field note (`Form / Field note`)
 
 | Element | Token or class |
 | --- | --- |
-| Box | `flex items-start gap-1.5`, 4 px under what comes before it: the look of the hint of the reference block |
-| Icon | `info`, `ICON_14 text-muted-foreground` in `ICON_SLOT` |
-| Text | `corps text-muted-foreground`; it wraps |
+| Box, icon, text | those of the hint of the reference block (design README of #73) |
 | Link | on its own line, 2 px under the text: the link of the notice in `NewClientModal`. The frames draw it in `corps-fort` |
 
-Used for the archived client (after the help line), the deactivated area and the change of client.
+Used for the archived client (after the help line), the deactivated area and the change of client. `SelectField` and
+`RefValuePicker` do not take `notes` today: moving it from `FieldProps` to `FieldBase` gives it to every field.
 
 ### Checkbox field (`Form / Checkbox field`)
 
+The look of an option with help of `RadioGroupField`, with a `Checkbox`. `Field layout="inline"` does not give it: it
+centres the row and sets the label in `libelle`.
+
 | Element | Token or class |
 | --- | --- |
-| Row | `flex items-start gap-2`; `Checkbox` 16, centred on the first line of the label |
+| Row | `flex items-start gap-2`; `Checkbox` 16 in `ICON_SLOT` |
 | Label | `corps text-foreground`, not `libelle`; a click on it ticks the box |
 | Detail | « Aide » size (`text-[0.75rem]/[1rem]`) `text-muted-foreground`, 2 px under the label |
 | Note | `Form / Field note`, 4 px under the detail, aligned on the label |
-| Submitting | the whole field at 50 %, `aria-disabled` |
-| Second checkbox (#97) | 8 px under the first field and its note |
+| Submitting | `aria-disabled`; the modal dims it with the rest of the body |
 
 ## Icons
 
