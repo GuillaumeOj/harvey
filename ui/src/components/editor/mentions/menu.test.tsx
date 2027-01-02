@@ -30,6 +30,9 @@ async function open(
 ) {
   const ctx = setup({ value: docOf(text("Voir ")), ...options });
   const box = await screen.findByRole("textbox", { name: "Note" });
+  // As a user has it. Picking a row focuses the editor: at once when it has the focus, else in a later frame, which
+  // closes the date picker the row has just opened.
+  act(() => box.focus());
   typeText(box, `@${query}`);
   await screen.findByRole("listbox", { name: "Mention", hidden: true });
   return { ...ctx, box };
@@ -308,5 +311,29 @@ describe("date entries", () => {
       timeout: 10_000,
     });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("leaves the focus in the calendar: the keyboard picks a day, then the editor has the focus again", async () => {
+    const { box } = await open("date");
+    key(box, "ArrowDown");
+    key(box, "ArrowDown");
+    key(box, "ArrowDown");
+    // Animation frames are held back, then run: a focus that picking the row had deferred would land now.
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
+    key(box, "Enter");
+    const dialog = await screen.findByRole("dialog", { name: "Choisir une date", hidden: true });
+    act(() => {
+      for (const frame of frames.splice(0)) frame(0);
+    });
+    vi.unstubAllGlobals();
+    const day = (name: string) => within(dialog).getByRole("gridcell", { name });
+    expect(document.activeElement).toBe(day("aujourd'hui, samedi 19 décembre 2026"));
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(document.activeElement as Element, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(day("mardi 22 décembre 2026"));
+    fireEvent.keyDown(document.activeElement as Element, { key: "Enter" });
+    await waitFor(() => expect(box.querySelector('[data-chip="date"]')?.textContent).toBe("22/12/2026"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(box));
   });
 });
