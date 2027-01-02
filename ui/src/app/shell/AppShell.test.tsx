@@ -15,7 +15,7 @@ import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/comma
 import { BACKUP_STATUS_KEY } from "@/lib/backup/status";
 import { events } from "@/lib/ipc";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
-import { makeStatus } from "@/test/backup";
+import { makeStatus, settle } from "@/test/backup";
 import { DEFAULT_SETTINGS, defaultAnswer } from "@/test/defaults";
 import { teardownTauriMocks } from "@/test/tauri";
 import { registerQuickCreate } from "../quickCreate";
@@ -260,7 +260,7 @@ describe("sidebar collapse", () => {
     vi.spyOn(label, "scrollWidth", "get").mockReturnValue(200);
     vi.spyOn(label, "clientWidth", "get").mockReturnValue(100);
     await user.hover(within(nav()).getByRole("link", { name: "Agenda" }));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    await settle(500);
     expect(screen.queryByRole("tooltip")).toBeNull();
     await user.hover(within(nav()).getByRole("link", { name: "Facturation" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Facturation⌘8");
@@ -525,15 +525,15 @@ describe("toolbar slots and window state", () => {
 describe("accessibility (axe)", () => {
   // jsdom computes no layout or colour: contrast is checked on the frames, not here. The toolbar is deliberately not
   // in a landmark (shell-ux.md §5.3: `role="toolbar"`, no extra banner), so `region` may only flag that node.
-  const run = async () =>
-    (await act(() => axe.run(document.body, { rules: { "color-contrast": { enabled: false } } }))).violations.flatMap(
-      (v) => {
-        const isToolbar = (n: axe.NodeResult) =>
-          document.querySelector(String(n.target[0]))?.getAttribute("role") === "toolbar";
-        const nodes = v.nodes.filter((n) => !(v.id === "region" && isToolbar(n)));
-        return nodes.length ? [`${v.id}: ${nodes.map((n) => n.target.join(" ")).join(", ")}`] : [];
-      },
-    );
+  const run = async () => {
+    const { violations } = await act(() => axe.run(document.body, { rules: { "color-contrast": { enabled: false } } }));
+    return violations.flatMap((v) => {
+      const isToolbar = (n: axe.NodeResult) =>
+        document.querySelector(String(n.target[0]))?.getAttribute("role") === "toolbar";
+      const nodes = v.nodes.filter((n) => !(v.id === "region" && isToolbar(n)));
+      return nodes.length ? [`${v.id}: ${nodes.map((n) => n.target.join(" ")).join(", ")}`] : [];
+    });
+  };
 
   /** The app once the dashboard has its answer, which the header's date shows: it must not land during the audit. */
   const renderAnswered = async () => {

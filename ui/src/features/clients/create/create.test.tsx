@@ -169,7 +169,7 @@ describe("the contact", () => {
     expect(await screen.findByText("Aucun contact ne correspond.")).toBeInTheDocument();
     await act(async () => {
       release();
-      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      await new Promise((resolve) => setTimeout(resolve, 20));
     });
     expect(screen.getByText("Aucun contact ne correspond.")).toBeInTheDocument();
   });
