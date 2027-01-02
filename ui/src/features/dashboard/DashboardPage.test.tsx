@@ -47,7 +47,7 @@ const FULL = [
   fixtureDef("time_totals", "time", 30, { component: Cell, titleKey: "nav.temps" }),
   fixtureDef("reminders", "cards", 60, { titleKey: "nav.prospects" }),
   fixtureDef("agenda", "cards", 50, { span: { wide: 2, regular: 1 }, seeAll: { to: "/agenda" } }),
-  fixtureDef("recent_matters", "cards", 90, { span: { wide: 1, regular: 2 }, titleKey: "nav.dossiers" }),
+  fixtureDef("unpaid_invoices", "cards", 90, { span: { wide: 1, regular: 2 }, titleKey: "nav.dossiers" }),
 ];
 
 const ALL: Cards = {
@@ -57,7 +57,7 @@ const ALL: Cards = {
   time_totals: { text: "1 h 05" },
   agenda: { text: "Agenda body" },
   reminders: { text: "Rappels body" },
-  recent_matters: { text: "Dossiers body" },
+  unpaid_invoices: { text: "Dossiers body" },
 };
 
 /** An extra whose component throws. */
@@ -191,7 +191,7 @@ describe("DashboardPage", () => {
   it("shows a section in `failed` in Error, in every region's shape", async () => {
     setup();
     mockDashboard(() =>
-      payload({}, ["calendar_sync", "notice", "month_kpis", "time_totals", "agenda", "reminders", "recent_matters"]),
+      payload({}, ["calendar_sync", "notice", "month_kpis", "time_totals", "agenda", "reminders", "unpaid_invoices"]),
     );
     renderDashboard();
     await screen.findByText("Impossible de charger les indicateurs du mois");
@@ -320,7 +320,7 @@ describe("DashboardPage", () => {
       payload({
         agenda: { text: "Agenda body", warning: true },
         reminders: { text: "x", empty: true },
-        recent_matters: { text: "Dossiers body" },
+        unpaid_invoices: { text: "Dossiers body" },
       }),
     );
     renderDashboard();

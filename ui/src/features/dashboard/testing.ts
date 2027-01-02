@@ -14,6 +14,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, render } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import type { Dashboard, DashboardSection } from "@/bindings";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { createQueryClient } from "@/lib/query/client";
 import { DashboardPage } from "./DashboardPage";
 import { type AnyCardDef, type Region, registerDashboardCard } from "./registry";
@@ -97,7 +98,11 @@ export function renderDashboard(extra?: () => void) {
     history: createMemoryHistory({ initialEntries: ["/"] }),
   });
   const view = render(
-    createElement(QueryClientProvider, { client }, createElement(RouterProvider, { router: router as never })),
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(TooltipProvider, null, createElement(RouterProvider, { router: router as never })),
+    ),
   );
   return { ...view, client, router };
 }

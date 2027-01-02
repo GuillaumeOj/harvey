@@ -6,3 +6,4 @@ import "./welcome";
 import "@/features/clients/dashboard";
 import "@/features/onboarding/dashboard";
 import "@/features/backup/dashboard";
+import "@/features/matters/dashboard";

@@ -22,6 +22,8 @@ export const DERIVED: Record<string, readonly string[]> = {
   // `matter_roles`, and the `in_use` of the reference values.
   matter: ["person", "company", "ref_value"],
   matter_party: ["person", "company", "ref_value"],
+  // `Matter.pinned`. Not `recent_matter`: opening a matter must not read it again.
+  pinned_matter: ["matter"],
   // The reference preview of a new matter.
   numbering_scheme: ["matter"],
   numbering_counter: ["matter"],

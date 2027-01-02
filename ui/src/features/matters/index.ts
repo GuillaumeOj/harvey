@@ -2,6 +2,7 @@
 import { registerMentionSource } from "@/components/editor/mentions/provider";
 import { registerClientMattersTab } from "./client/register";
 import { registerMatterModal } from "./create/register";
+import { registerPinButton } from "./detail/PinButton";
 import { registerPartiesTab } from "./detail/partiesTab";
 import { registerSummaryTab } from "./detail/summary";
 import { registerDuplicateMatter } from "./duplicate/register";
@@ -11,5 +12,6 @@ registerMentionSource(matterMentionSource);
 registerMatterModal();
 registerSummaryTab();
 registerPartiesTab();
+registerPinButton();
 registerClientMattersTab();
 registerDuplicateMatter();

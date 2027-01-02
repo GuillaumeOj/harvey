@@ -185,6 +185,12 @@ export class FakeMatters extends FakeBackend {
       return structuredClone(copy);
     }
     if (cmd === "matter_get") return structuredClone(record);
+    if (cmd === "matter_pin" || cmd === "matter_unpin") {
+      // No new version: pinning does not move `updated_at`.
+      const next = { ...record, pinned: cmd === "matter_pin" };
+      this.matters.set(id, next);
+      return structuredClone(next);
+    }
     if (cmd === "matter_archive") return this.change(id, { archived_at: STAMP });
     if (cmd === "matter_restore") return this.change(id, { archived_at: null });
     if (cmd !== "matter_update") throw new Error(`unexpected command ${cmd}`);

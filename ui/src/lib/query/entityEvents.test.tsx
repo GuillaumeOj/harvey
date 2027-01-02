@@ -31,6 +31,9 @@ describe("rootsFor", () => {
     ["matter_party", ["person", "company", "ref_value"]],
     ["numbering_scheme", ["matter"]],
     ["numbering_counter", ["matter"]],
+    ["pinned_matter", ["matter"]],
+    // An opening reads no matter again.
+    ["recent_matter", []],
   ])("invalidates what shows %s", (entity, also) => {
     expect(rootsFor(ev(entity))).toEqual([entity, ...DEFAULT_DERIVED, ...also]);
   });
