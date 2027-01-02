@@ -2,7 +2,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { DateField, QuickCreateModal, RefValuePicker, ShownError, TextField, toast } from "@/components/ui-kit";
 import { t } from "@/i18n";
@@ -55,9 +55,12 @@ export function NewMatterModal({ client: initialClient, onClose }: NewMatterModa
   const [searchText, setSearchText] = useState("");
   // Once chosen, the search is gone with the focus.
   const chosenId = client?.id;
+  /** What was chosen at the last render: the client the modal opens with moves no focus. */
+  const previousId = useRef(chosenId);
   useEffect(() => {
-    if (chosenId !== undefined && chosenId !== initialClient?.id) form.setFocus("title");
-  }, [chosenId, initialClient, form]);
+    if (chosenId !== undefined && chosenId !== previousId.current) form.setFocus("title");
+    previousId.current = chosenId;
+  }, [chosenId, form]);
 
   // ---- Reference ------------------------------------------------------------------------------------------------
 

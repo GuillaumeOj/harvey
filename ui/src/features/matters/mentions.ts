@@ -11,8 +11,11 @@ export function mentionLabel({ reference, title }: { reference: string; title: s
 }
 
 const matters: Find = async (query, archived, limit) => {
-  // The latest first, as in the list: the server's own order would leave the newest matters beyond `limit`.
-  const { rows } = await unwrap(commands.matterList({ query, archived, limit, sort: "reference", direction: "desc" }));
+  // The latest opened first. The server sorts references as text (`2026-10000` before `2026-9999`): with `limit`, the
+  // newest matters would be missing.
+  const { rows } = await unwrap(
+    commands.matterList({ query, archived, limit, sort: "opened_date", direction: "desc" }),
+  );
   return rows.map((row) => ({
     entity: "matter",
     id: row.id,

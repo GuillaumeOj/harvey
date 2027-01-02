@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import type userEvent from "@testing-library/user-event";
+import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NumberingPreview_Serialize } from "@/bindings";
@@ -93,12 +93,32 @@ describe("the client", () => {
     expect(clientSearch()).toHaveValue("aubry");
   });
 
+  it("gives the focus to the title when the same client is chosen again", async () => {
+    await renderContactsApp("/dossiers");
+    act(() => openNewMatter({ id: "k-a", name: "Hélène Aubry", stage: "client", kind: "person" }));
+    await screen.findByRole("dialog", { name: "Nouveau dossier" });
+    const user = userEvent.setup();
+    await user.click(button("Changer"));
+    await choose(user);
+  });
+
+  it("offers « Nouveau client » on a blank field when there is no client at all", async () => {
+    app.clients.records.clear();
+    const { user } = await open();
+    await user.click(clientSearch());
+    expect(await screen.findByText("Aucun client ni prospect ne correspond.")).toHaveAttribute("role", "status");
+    expect(clientSearch()).toHaveAttribute("aria-expanded", "false");
+    expect(button("Nouveau client")).toBeInTheDocument();
+  });
+
   it("offers « Nouveau client » in place of the modal when nothing matches, after asking", async () => {
     const { user } = await open();
     expect(within(dialog()).queryByRole("button", { name: "Nouveau client" })).not.toBeInTheDocument();
     await user.type(title(), "Bail");
     await user.type(clientSearch(), "zerbib");
     expect(await screen.findByText("Aucun client ni prospect ne correspond.")).toBeInTheDocument();
+    // No list is open over the button.
+    expect(clientSearch()).toHaveAttribute("aria-expanded", "false");
     await user.click(button("Nouveau client"));
     await user.click(await screen.findByRole("button", { name: "Abandonner" }));
     expect(await screen.findByRole("dialog", { name: "Nouveau client" })).toBeInTheDocument();

@@ -39,7 +39,7 @@ interface SearchControlProps {
   onChoose: (option: ComboboxOption) => void;
   /** What the open list says of no match; `null`: the list closes, and the caller says it. */
   emptyText: string | null;
-  /** The text that matched nothing, `null` once a search has found something or has failed. */
+  /** The text that matched nothing (`""` in an empty database), `null` once something is found or a search fails. */
   onEmpty: (query: string | null) => void;
 }
 
@@ -69,8 +69,7 @@ function SearchControl({ name, search, onChoose, onEmpty, ...props }: SearchCont
           if (latest.current === query) onEmpty(null);
           throw error;
         });
-        // Before anything is typed, an empty database is no failed search.
-        if (latest.current === query) onEmpty(query.trim() && result.options.length === 0 ? query : null);
+        if (latest.current === query) onEmpty(result.options.length === 0 ? query : null);
         return result;
       }}
       emptyText={emptyText}
@@ -146,7 +145,8 @@ export function ContactSearch({ kinds = BOTH, noMatch, onChoose, onCreate, ...pr
       />
       {/* Always there, so that the text is announced when it appears. */}
       <p role="status" className="corps -my-1 text-muted-foreground empty:sr-only">
-        {emptyFor === props.text ? noMatch : null}
+        {/* Before anything is typed, an empty database is no failed search. */}
+        {emptyFor === props.text && props.text.trim() ? noMatch : null}
       </p>
       <div className="flex flex-wrap gap-2">
         {kinds.map((kind) => (

@@ -399,7 +399,9 @@ export function FilterPopover<T>({
         ref={contentRef}
         role="dialog"
         aria-labelledby={titleId}
-        className="flex max-h-96 w-(--kit-filtres-largeur) flex-col px-4"
+        // As tall as its filters, up to the room left in the window.
+        collisionPadding={8}
+        className="flex max-h-(--radix-popover-content-available-height) w-(--kit-filtres-largeur) flex-col px-4"
         onOpenAutoFocus={(event) => {
           if (focusSection === null) return;
           const section = contentRef.current?.querySelector<HTMLElement>(`[data-filter-section="${focusSection}"]`);

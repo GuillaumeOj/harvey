@@ -185,6 +185,12 @@ export class FakeMatters extends FakeBackend {
         among(filter.practice_area_ids, r.practice_area?.id) &&
         (filter.archived === "include" || (r.archived_at !== null) === (filter.archived === "only")),
     );
+    // The two sorts the server is asked for with a limit; as text, like the server.
+    const { sort, direction } = filter;
+    if (sort === "reference" || sort === "opened_date") {
+      const sign = direction === "desc" ? -1 : 1;
+      found.sort((a, b) => (a[sort] < b[sort] ? -sign : a[sort] > b[sort] ? sign : 0));
+    }
     const offset = filter.offset ?? 0;
     return { rows: found.slice(offset, offset + (filter.limit ?? 100)).map(matterRow), total: found.length };
   }
