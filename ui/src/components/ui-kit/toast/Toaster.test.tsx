@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useState } from "react";
@@ -41,7 +41,11 @@ function WithDialog() {
 const chord = () => fireEvent.keyDown(window, { key: "†", code: "KeyT", altKey: true, metaKey: true });
 
 beforeEach(() => resetToasts());
-afterEach(() => resetToasts());
+afterEach(() => {
+  // Unmount first: the reset would update a mounted Toaster.
+  cleanup();
+  resetToasts();
+});
 
 describe("Toaster", () => {
   it("shows the message, newest first, in a region named with the chord; announces politely", async () => {

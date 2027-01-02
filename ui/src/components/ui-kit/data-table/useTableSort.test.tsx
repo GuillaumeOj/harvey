@@ -112,7 +112,7 @@ describe("useTableSort", () => {
     const { result } = renderHook(() => useTableSort("clients", null), { wrapper: setup() });
     await waitFor(() => expect(result.current[2]).toBe(true));
     act(() => result.current[1](NAME_ASC));
-    await new Promise((r) => setTimeout(r, 30));
+    await act(() => new Promise((r) => setTimeout(r, 30)));
     expect(result.current[0]).toEqual(NAME_ASC);
   });
 });
