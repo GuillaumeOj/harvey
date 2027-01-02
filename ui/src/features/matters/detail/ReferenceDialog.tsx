@@ -30,7 +30,7 @@ function ReferenceInput() {
       autoComplete="off"
       spellCheck={false}
       maxLength={MAX_LENGTH}
-      className="mono"
+      className="mono selection:bg-marque-primaire-teinte-appuye selection:text-foreground"
       // Selected: the usual change is to type another one.
       onFocus={(event) => event.target.select()}
     />

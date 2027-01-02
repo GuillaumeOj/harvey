@@ -38,12 +38,27 @@ export function MatterHeader({ record, loading, archived, heading, placeholder }
       >
         {record ? <Title matter={record} /> : placeholder}
       </h1>
-      {record ? <Values matter={record} /> : loading && <span aria-hidden="true" className={cn(BAR, "mt-4 h-9")} />}
+      {record ? <Values matter={record} /> : loading && <ValuesSkeleton />}
     </>
   );
 }
 
 const BAR = "block rounded-(--rayon-petit) bg-surface-separateur";
+
+/** A label and a value for each of the four columns of an open matter. */
+function ValuesSkeleton() {
+  return (
+    <div aria-hidden="true" className="mt-3 flex flex-wrap gap-x-6 gap-y-3">
+      {["w-28", "w-32", "w-28", "w-20"].map((width, column) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list.
+        <span key={column} className="flex flex-col gap-3">
+          <span className={cn(BAR, "h-2.5 w-14")} />
+          <span className={cn(BAR, "h-4", width)} />
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function ReferenceLine({ matter, archived }: { matter: Matter; archived: boolean }) {
   return (
@@ -107,7 +122,7 @@ function Values({ matter }: { matter: Matter }) {
   });
   return (
     <div className="mt-3 flex flex-wrap items-start gap-x-6 gap-y-3">
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 flex-col">
         <span className="legende text-muted-foreground">{t("clients.stage.client")}</span>
         <span className="corps flex min-h-9 flex-wrap items-center gap-2">
           <Icon className={cn(ICON, "text-muted-foreground")} aria-hidden="true" />
@@ -126,10 +141,10 @@ function Values({ matter }: { matter: Matter }) {
           {client.archived_at !== null && <ArchivedPill feminine={false} />}
         </span>
       </div>
-      <div className="-mx-2 w-56">
+      <div className="-mx-2 min-w-0">
         <RecordSelect {...of("status_id")} layout="stacked" options={offered<Value>(statuses, status).map(badge)} />
       </div>
-      <div className="-mx-2 w-56">
+      <div className="-mx-2 min-w-0">
         <RecordSelect
           {...of("practice_area_id")}
           layout="stacked"
@@ -137,11 +152,11 @@ function Values({ matter }: { matter: Matter }) {
           options={offered<Value>(areas, area).map((value) => ({ value: value.id, content: value.label }))}
         />
       </div>
-      <div className="-mx-2 w-40">
+      <div className="-mx-2 min-w-0">
         <RecordText {...of("opened_date")} layout="stacked" required example={t("form.date.placeholder")} />
       </div>
       {closed_at !== null && (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col">
           <span className="legende text-muted-foreground">{t("matters.header.closed")}</span>
           <span className="corps flex min-h-9 items-center tabular-nums">{formatDate(asLocalDate(closed_at))}</span>
         </div>

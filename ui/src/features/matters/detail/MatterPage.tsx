@@ -4,10 +4,10 @@
  */
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { Suspense, useEffect, useId } from "react";
-import { openQuickCreate, SettingGroup, TabList, TabPanel } from "@/components/ui-kit";
+import { openQuickCreate, TabList, TabPanel } from "@/components/ui-kit";
 import { t } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { RecordFrame } from "../../contacts/detail/RecordFrame";
-import { SkeletonRows } from "../../contacts/detail/SkeletonRows";
 import { useMatter } from "../queries";
 import { MatterHeader } from "./MatterHeader";
 import { useMatterTabs } from "./registry";
@@ -32,11 +32,6 @@ function MatterDetail({ id, tab }: { id: string; tab: string | undefined }) {
     if (misnamed) void navigate({ to: "/dossiers/$id", params: { id }, replace: true });
   }, [misnamed, id, navigate]);
 
-  const skeleton = (
-    <SettingGroup title={t("matters.tab.summary")} divided={false} spaced={false}>
-      <SkeletonRows count={3} />
-    </SettingGroup>
-  );
   return (
     <RecordFrame
       kind="matter"
@@ -46,10 +41,11 @@ function MatterDetail({ id, tab }: { id: string; tab: string | undefined }) {
       header={(parts) => <MatterHeader {...parts} />}
     >
       {(matter) => {
-        if (!matter || !shown) return skeleton;
+        if (!shown) return null;
         const Content = shown.component;
         return (
           <>
+            {/* Known before the record: the tabs are already there while it loads. */}
             <TabList
               label={t("matters.tabs.label")}
               idPrefix={idPrefix}
@@ -63,9 +59,13 @@ function MatterDetail({ id, tab }: { id: string; tab: string | undefined }) {
               }
             />
             <TabPanel idPrefix={idPrefix} value={shown.id} className="flex flex-col gap-6">
-              <Suspense fallback={skeleton}>
-                <Content matter={matter} />
-              </Suspense>
+              {matter ? (
+                <Suspense fallback={SKELETON}>
+                  <Content matter={matter} />
+                </Suspense>
+              ) : (
+                SKELETON
+              )}
             </TabPanel>
           </>
         );
@@ -73,3 +73,12 @@ function MatterDetail({ id, tab }: { id: string; tab: string | undefined }) {
     </RecordFrame>
   );
 }
+
+/** One card of lines, until the record and the tab are there. */
+const SKELETON = (
+  <div aria-hidden="true" className="flex min-h-[20rem] flex-col gap-4 rounded-(--rayon-grand) border bg-card p-6">
+    {["w-1/3", "w-11/12", "w-5/6", "w-full", "w-1/2"].map((width) => (
+      <span key={width} className={cn("block h-3 rounded-full bg-surface-separateur", width)} />
+    ))}
+  </div>
+);

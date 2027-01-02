@@ -190,6 +190,8 @@ export function RecordText({
           <textarea
             {...control}
             rows={1}
+            // In a line of values the text sizes the field, not the default of twenty columns.
+            {...(field.layout === "stacked" && { cols: 1 })}
             value={value}
             {...empty}
             autoComplete="off"
@@ -245,7 +247,11 @@ export function RecordSelect({
             {...control}
             className={cn(
               className,
-              "pr-2 not-focus-visible:not-hover:not-data-[state=open]:[&>svg]:opacity-0",
+              "pr-2",
+              // In a line of values nothing else says that it opens: the chevron stays, beside the value.
+              field.layout === "stacked"
+                ? "w-fit max-w-full"
+                : "not-focus-visible:not-hover:not-data-[state=open]:[&>svg]:opacity-0",
               value === "" && "text-muted-foreground",
             )}
             // `↩` opens the list; only `Échap` is the field's.
