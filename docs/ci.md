@@ -1,7 +1,9 @@
 # Continuous integration
 
 Every pull request and every push to `main` runs one workflow, [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
-(`name: CI`). A newer push to the same pull request cancels the run in progress; pushes to `main` are never cancelled.
+(`name: CI`). A newer push to the same pull request cancels the run in progress. On `main` a run in progress is never
+cancelled, but a newer push replaces the run that waits, so that `main` holds one macOS runner at most: an intermediate
+commit may have no CI run.
 
 The jobs call the same scripts and commands as the pre-commit hook and the on-demand `check-all` hook (`lefthook.yml`,
 see [dev-setup.md](dev-setup.md)), with no CI-only flags, so the commands below reproduce a CI failure locally.

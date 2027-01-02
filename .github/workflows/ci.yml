@@ -19,10 +19,8 @@ on:
 permissions:
   contents: read
 
-# A push to `main` has a group of its own: in a shared one, GitHub cancels the
-# run that waits as soon as a third one comes, even without `cancel-in-progress`.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Shared by the two test-rust jobs, so that they cannot disagree.
