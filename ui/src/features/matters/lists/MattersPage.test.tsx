@@ -200,6 +200,18 @@ describe("the list of matters", () => {
     await expectReferences("2026-10", "2026-9", "2025-3");
   });
 
+  it("says that the filtered client cannot be read, and not that it is loading", async () => {
+    const { user } = await openList();
+    await openFilters(user);
+    await user.type(screen.getByRole("combobox", { name: "Client" }), "ben");
+    app.clients.fail("client_get", { kind: "storage" });
+    await user.click(await screen.findByRole("option", { name: /Benali Conseil/ }));
+    await user.keyboard("{Escape}");
+    expect(
+      await screen.findByRole("group", { name: /^Client\s:\sImpossible d’afficher cette fiche$/ }),
+    ).toBeInTheDocument();
+  });
+
   it("combines the segment, the search and the filters, and clears them all when nothing matches", async () => {
     const { user } = await openList();
     await user.click(segment("Clos"));

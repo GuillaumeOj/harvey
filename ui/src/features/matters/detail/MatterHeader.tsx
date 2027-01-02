@@ -2,7 +2,7 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef } from "react";
 import { ENTITY_ICONS } from "@/components/editor/mentions/entity-icons";
-import { StatusBadge, useAnnounce } from "@/components/ui-kit";
+import { refOptions, StatusBadge, useAnnounce } from "@/components/ui-kit";
 import { counterText } from "@/components/ui-kit/form/TextField";
 import { t } from "@/i18n";
 import { FOCUS_RING, ICON } from "@/lib/controlClasses";
@@ -141,7 +141,7 @@ function Values({ matter }: { matter: Matter }) {
           {...of("practice_area_id")}
           layout="stacked"
           clearable
-          options={offered<Value>(areas, area).map((value) => ({ value: value.id, content: value.label }))}
+          options={refOptions(offered<Value>(areas, area), area?.id ?? "", { dot: false })}
         />
       </div>
       <div className="-mx-2 min-w-0">

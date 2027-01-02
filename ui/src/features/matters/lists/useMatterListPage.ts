@@ -46,8 +46,8 @@ export function useMatterListPage(view: ListViewState) {
 
   // The filter holds the id: the name is read, so that it follows a rename and outlives the page.
   const client = useRecord("client", clientId ?? "", { enabled: clientId !== undefined });
-  const clientName =
-    client.data?.contact.display_name ?? t(isNotFound(client.error) ? "contacts.gone.title" : "table.loading");
+  const unread = isNotFound(client.error) ? "contacts.gone.title" : "contacts.read_error.title";
+  const clientName = client.data?.contact.display_name ?? t(client.isError ? unread : "table.loading");
 
   const columns = useMemo(() => matterColumns(statuses), [statuses]);
   const filters = useMemo<FilterDef<MatterRow>[]>(
