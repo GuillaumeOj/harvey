@@ -549,7 +549,7 @@ describe("the pin button", () => {
     expect(unpin()).toBeInTheDocument();
     await act(async () => release());
     await waitFor(() => expect(pin()).toBeInTheDocument());
-    expect(toasts()).toHaveLength(1);
+    expect(toasts()).toEqual(["Ce dossier est archivé. Restaurez-le pour l’épingler."]);
   });
 
   it("follows a pin made elsewhere", async () => {

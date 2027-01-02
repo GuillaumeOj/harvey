@@ -1412,6 +1412,7 @@
   "validation.firm.too_long": "Ce texte est trop long.",
   "validation.firm.vat_number_invalid": "Ce numéro de TVA n’est pas valide. Harvey accepte les numéros français : FR, une clé de 2 chiffres, puis le SIREN.",
   "validation.firm.vat_siren_mismatch": "Les 9 derniers chiffres du numéro de TVA doivent être le SIREN.",
+  "validation.matter.archived": "Ce dossier est archivé. Restaurez-le pour l’épingler.",
   "validation.matter.client_archived": "La fiche de ce client est archivée. Restaurez-la pour ouvrir un dossier.",
   "validation.matter.client_immutable": "Le client d’un dossier ne peut pas être modifié.",
   "validation.matter.limit_invalid": "La liste n’a pas pu être chargée. Réessayez.",
