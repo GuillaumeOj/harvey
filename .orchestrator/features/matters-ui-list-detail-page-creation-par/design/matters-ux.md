@@ -707,6 +707,11 @@ The two `numbering.*` messages show where no block gives the precise case (toast
    as props. The party dialog (one kind, that of the radio) and « Nouveau client » use them; the chosen client of
    « Nouveau dossier » has the same row. The new-contact fields and the duplicate advice are embedded as
    `NewClientModal` does today.
+6. `TableToolbar`: when it holds a segmented control, the search field is 19.25rem wide instead of 26rem, so that the
+   count stays on the same line. A rule of the kit, not a class of the matters page.
+
+Where the frames and the kit differ on the look of an existing part, the kit wins: see « Rules for the code » and the
+tables of [`README.md`](README.md).
 
 ## 17. Frames for `ui`
 
