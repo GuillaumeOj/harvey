@@ -61,8 +61,9 @@ export class FakeApp {
 export function setUpClientsApp(): () => Promise<void> {
   const tearDown = setUpContactsApp();
   const unregister = registerClientModals();
-  return () => {
+  return async () => {
+    // First: it unmounts the page.
+    await tearDown();
     unregister();
-    return tearDown();
   };
 }

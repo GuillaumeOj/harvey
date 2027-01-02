@@ -17,7 +17,7 @@ import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/comma
 import { createQueryClient } from "@/lib/query/client";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
-import { teardownTauriMocks } from "./tauri";
+import { teardownTauriMocks, unmount } from "./tauri";
 
 function Invalidation() {
   useEntityChangedInvalidation();
@@ -93,9 +93,10 @@ export function stubGridViewport(width: () => number = () => 1200): void {
 export function setUpContactsApp(): () => Promise<void> {
   window.innerWidth = 1200;
   mockWindows("main");
-  // Removing the modals closes the one a test left open: the host outlives the render.
   const unregister = registerContactModals();
   return async () => {
+    unmount();
+    // The registry of the modals is module state: it outlives the render.
     unregister();
     resetListViewState();
     resetFieldAutosaves();
