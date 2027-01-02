@@ -55,11 +55,14 @@ export const personDraft = ({
   phones: [phone],
 });
 
-/** The fields of a new person, the first one focused; `prefix`: where they are in the form (`new_person.`). */
-export function PersonFields({ prefix = "" }: { prefix?: string }) {
+/**
+ * The fields of a new person, the first one focused unless `autoFocus` is off; `prefix`: where they are in the form
+ * (`new_person.`).
+ */
+export function PersonFields({ prefix = "", autoFocus = true }: { prefix?: string; autoFocus?: boolean }) {
   return (
     <>
-      <TextField name={`${prefix}last_name`} label={t("contacts.field.name")} required autoFocus />
+      <TextField name={`${prefix}last_name`} label={t("contacts.field.name")} required autoFocus={autoFocus} />
       <TextField name={`${prefix}first_name`} label={t("contacts.field.first_name")} />
       <SelectField
         name={`${prefix}civility`}

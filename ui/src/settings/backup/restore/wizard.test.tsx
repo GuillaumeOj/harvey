@@ -20,6 +20,7 @@ import {
 import { teardownTauriMocks } from "@/test/tauri";
 import { registerRestoreDone } from "./doneSlot";
 import { READ_MS } from "./machine";
+import { countLines } from "./PreviewParts";
 import { SAY_PHASE_MS } from "./RestoreWizard";
 import { HOLD_MS } from "./useRestore";
 
@@ -716,6 +717,12 @@ describe("the preview", () => {
       .map((item) => item.textContent?.replace(/\s/g, " "));
     expect(lines).toEqual(["24 clients et prospects", "1 société", "1 041 coordonnées"]);
     expect(dialog()).not.toHaveTextContent(/zz_unknown|change_log/);
+  });
+
+  it("counts the matters after the clients", () => {
+    const counts = ["person", "matter", "client"].map((table) => ({ table, count: 12 }));
+    expect(countLines(counts)).toEqual(["12 clients et prospects", "12 dossiers clients", "12 personnes"]);
+    expect(countLines([{ table: "matter", count: 1 }])).toEqual(["1 dossier client"]);
   });
 
   it("of an older, empty backup", async () => {

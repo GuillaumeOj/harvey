@@ -208,10 +208,10 @@ export const commands = {
 	clientCreate: (input: ClientCreate_Deserialize, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_create", { input }, options)),
 	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the record. */
 	clientUpdate: (id: string, patch: ClientPatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_update", { id, patch, expectedUpdatedAt }, options)),
-	/**  Archives the client or prospect `id`; with `archive_open_matters`, its open matters too. */
-	clientArchive: (id: string, archiveOpenMatters: boolean, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_archive", { id, archiveOpenMatters }, options)),
-	/**  Restores the archived client or prospect `id`. */
-	clientRestore: (id: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_restore", { id }, options)),
+	/**  Archives the client or prospect `id`; with `archive_open_matters`, its open matters too, whose ids it returns. */
+	clientArchive: (id: string, archiveOpenMatters: boolean, options?: InvokeOptions) => typedError<ClientArchived_Serialize, AppError>(__TAURI_INVOKE("client_archive", { id, archiveOpenMatters }, options)),
+	/**  Restores the archived client or prospect `id` and the matters `matter_ids` of it, all or nothing. */
+	clientRestore: (id: string, matterIds: string[], options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_restore", { id, matterIds }, options)),
 	/**  Hard-deletes the client or prospect `id`, which no other data may reference. Its person or company stays. */
 	clientDelete: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("client_delete", { id }, options)),
 	/**
@@ -765,6 +765,25 @@ export type CivilityPatch =
 
 /**  A client or a prospect. `Debug` shows the id only. */
 export type Client = Client_Serialize | Client_Deserialize;
+
+/**  What `client_archive` did. */
+export type ClientArchived = ClientArchived_Serialize | ClientArchived_Deserialize;
+
+/**  What `client_archive` did. */
+export type ClientArchived_Deserialize = {
+	/**  The client as it is now. */
+	client: Client_Deserialize,
+	/**  The matters this call archived, oldest first; empty without the cascade. */
+	matter_ids: string[],
+};
+
+/**  What `client_archive` did. */
+export type ClientArchived_Serialize = {
+	/**  The client as it is now. */
+	client: Client_Serialize,
+	/**  The matters this call archived, oldest first; empty without the cascade. */
+	matter_ids: string[],
+};
 
 /**  What an invoice of a client uses: the client's own values, else those of its contact. `Debug` shows no field. */
 export type ClientBilling = ClientBilling_Serialize | ClientBilling_Deserialize;

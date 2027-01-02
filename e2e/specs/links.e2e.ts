@@ -59,7 +59,8 @@ describe("links", () => {
       async () => (await browser.execute(() => window.location.hash)) === `#/dossiers/${MATTER_ID}`,
       { timeoutMsg: "the link did not navigate to the matter" },
     );
-    await expect($(byRole("heading", "Dossiers"))).toBeDisplayed();
+    // No matter has this id: the page of a matter says so (#73).
+    await expect($(byRole("heading", "Élément supprimé"))).toBeDisplayed();
   });
 
   it("refuses http:// and keeps the page", async () => {

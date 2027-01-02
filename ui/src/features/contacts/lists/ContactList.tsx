@@ -1,4 +1,4 @@
-/** The page of a list of persons, companies, clients or prospects (contacts-ux.md §1): header, then the table. */
+/** The page of a list of persons, companies, clients, prospects or matters (contacts-ux.md §1): header, then the table. */
 import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
@@ -66,7 +66,24 @@ const PAGES = {
     view: "clients.prospects",
     gender: "masculine",
   },
-} as const satisfies Record<string, { view: ListView; [key: string]: string }>;
+  matter: {
+    title: "nav.dossiers",
+    path: "/dossiers/$id",
+    modal: "matters.matter",
+    empty: "dossiers",
+    view: "matters.matters",
+    gender: "masculine",
+    // The latest first.
+    sort: { column: "reference", direction: "desc" },
+  },
+} as const satisfies Record<
+  string,
+  {
+    view: ListView;
+    sort?: NonNullable<TableSortState>;
+    [key: string]: string | NonNullable<TableSortState> | undefined;
+  }
+>;
 
 /** What the page gives to whatever draws its records. */
 export interface ListBodyParts {
@@ -167,7 +184,7 @@ export function ContactList<T extends { id: string; archived_at: string | null }
           rows={rows}
           getRowId={getRowId}
           isArchived={isArchived}
-          defaultSort={DEFAULT_SORT}
+          defaultSort={"sort" in page ? page.sort : DEFAULT_SORT}
           initialQuery={view}
           onQueryChange={({ search, filters, showArchived }) => onViewChange({ search, filters, showArchived })}
           status={status}

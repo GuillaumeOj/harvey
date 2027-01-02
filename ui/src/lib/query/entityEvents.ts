@@ -10,13 +10,21 @@ export const DERIVED: Record<string, readonly string[]> = {
   // Affiliations and the names in the lists (#56 emits nothing for the two records).
   person_company: ["person", "company", "client"],
   contact_point: ["person", "company", "client"],
-  // The name and the archived flag of the other side of an affiliation, and those of a client's contact.
-  person: ["company", "client"],
-  company: ["person", "client"],
-  // An affiliation role's label, colour and deactivated flag; the statuses, sources and areas of a client.
-  ref_value: ["person", "company", "client"],
-  // `Person.client` and `Company.client`, and the `in_use` of the reference values.
-  client: ["person", "company", "ref_value"],
+  // The name and the archived flag of the other side of an affiliation, of a client's contact, of a matter's client and
+  // of a party.
+  person: ["company", "client", "matter", "matter_party"],
+  company: ["person", "client", "matter", "matter_party"],
+  // An affiliation role's label, colour and deactivated flag; the statuses, sources and areas of a client; the status,
+  // area and party roles of a matter.
+  ref_value: ["person", "company", "client", "matter", "matter_party"],
+  // `Person.client` and `Company.client`, the `in_use` of the reference values, and the client of a matter.
+  client: ["person", "company", "ref_value", "matter"],
+  // `matter_roles`, and the `in_use` of the reference values.
+  matter: ["person", "company", "ref_value"],
+  matter_party: ["person", "company", "ref_value"],
+  // The reference preview of a new matter.
+  numbering_scheme: ["matter"],
+  numbering_counter: ["matter"],
 };
 
 /** Lists `root` as derived from each of `entities`. Idempotent: a module may be evaluated again (HMR). */

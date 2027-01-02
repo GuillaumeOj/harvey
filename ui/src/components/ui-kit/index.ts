@@ -43,6 +43,7 @@ export {
   type QuickCreateModalProps,
   ShownError,
   useQuickCreateClose,
+  useReplaceQuickCreate,
 } from "./quick-create/QuickCreateModal";
 export { RowHandle } from "./RowHandle";
 export { SavedFeedback, useSavedFeedback } from "./SavedFeedback";

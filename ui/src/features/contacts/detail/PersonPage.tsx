@@ -1,9 +1,9 @@
 import { useParams } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { SettingGroup } from "@/components/ui-kit";
 import { type MessageKey, t } from "@/i18n";
 import { useSetting } from "@/lib/settings";
 import { ClientRecordSection } from "../../clients/ClientRecordSection";
+import { MatterRoles } from "../../matters/MatterRoles";
 import { type Person, personName } from "../keys";
 import { usePerson } from "../queries";
 import { AffiliationSection } from "./affiliations/AffiliationSection";
@@ -44,9 +44,7 @@ function PersonDetail({ id }: { id: string }) {
               <ContactPoints recordRef={{ entity: "person", id }} points={person.contact_points} />
               <AffiliationSection entity="person" record={person} />
               <ClientRecordSection contact={{ kind: "person", id, name: personName(person) }} record={person.client} />
-              <SettingGroup title={t("contacts.group.matter_roles")} divided={false} spaced={false}>
-                <p className="corps p-4 text-muted-foreground">{t("contacts.matter_roles.empty")}</p>
-              </SettingGroup>
+              <MatterRoles roles={person.matter_roles} />
               <Notes entity="person" record={person} name={personName(person)} />
             </>
           ) : (

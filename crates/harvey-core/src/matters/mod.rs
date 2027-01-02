@@ -20,8 +20,8 @@ mod party_types;
 mod service;
 mod types;
 
-pub(crate) use archive::archive_open_matters;
 pub use archive::{ArchiveHooks, HookFuture, MATTER_ARCHIVED_HOOKS, MatterArchivedHook};
+pub(crate) use archive::{archive_open_matters, restore_client_matters};
 pub use mentions::MatterMentionSource;
 pub(crate) use party::party_roles_for;
 pub(crate) use party_service::redact_matter_parties;

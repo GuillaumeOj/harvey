@@ -1,16 +1,17 @@
 /**
- * Every write of a person or a company from this window (spec #58 decision 4). Plain functions over the `QueryClient`,
+ * Every write of a record (person, company, client, matter) from this window (spec #58 decision 4). Plain functions over the `QueryClient`,
  * so a save can still run once its page is gone. One mutation scope per record: each write reads the cached record when
  * it starts, and its answer replaces the cache. Lists are read again by the write's `entity_changed`.
  */
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { IpcError } from "@/lib/ipc";
 import { refValueKeys } from "@/lib/reference/useRefList";
-import { API, type Creates, type Patches } from "./api";
-import { isNotFound, retryStale } from "./errors";
+import { API, type Creates, type Patches, REMOVE } from "./api";
+import { fieldsIdle } from "./autosave/fieldAutosave";
+import { isNotFound, isStale, retryStale } from "./errors";
 import { forget, isGone, markGone, unmarkGone } from "./gone";
-import { detailKey, type RecordEntity, type RecordRef, type Records, scopeId } from "./keys";
+import { type DeletableEntity, detailKey, type RecordEntity, type RecordRef, type Records, scopeId } from "./keys";
 
 /** Runs `write` as a mutation of `scope`: the writes of one scope run one after the other. */
 export function inScope<T>(client: QueryClient, scope: string | null, write: () => Promise<T>): Promise<T> {
@@ -22,6 +23,17 @@ export function inScope<T>(client: QueryClient, scope: string | null, write: () 
       ...(scope !== null && { scope: { id: scope } }),
     })
     .execute();
+}
+
+/** The cached record once the writes already asked for have ended, for an action that must follow them. */
+export async function settledRecord<E extends RecordEntity>(
+  client: QueryClient,
+  ref: RecordRef<E>,
+): Promise<Records[E] | undefined> {
+  // A field changed again during its save is only sent after it.
+  await fieldsIdle(scopeId(ref));
+  await inRecordScope(client, ref, async () => {});
+  return client.getQueryData<Records[E]>(detailKey(ref));
 }
 
 /**
@@ -47,6 +59,20 @@ export function inRecordScope<T>(
 export function referenceMissing(client: QueryClient, field: string): IpcError {
   void client.invalidateQueries({ queryKey: refValueKeys.all });
   return new IpcError({ kind: "validation", field, key: "reference_missing" });
+}
+
+/**
+ * After a `not_found` that does not say what is gone: the error to show in `field` for the record sent there, `null` when
+ * it is still there.
+ */
+export async function recordMissing(ref: RecordRef<RecordEntity>, field: string): Promise<unknown> {
+  try {
+    await API[ref.entity].get(ref.id);
+    return null;
+  } catch (error) {
+    if (!isNotFound(error)) return error;
+    return new IpcError({ kind: "validation", field, key: "affiliation.party_gone" });
+  }
 }
 
 /** Puts an answer in the cache, after cancelling a refetch that may have read the row before the write. */
@@ -91,6 +117,49 @@ export function writeRecord<E extends RecordEntity>(
   });
 }
 
+/**
+ * Saves a form (a dialog) against the version it was opened on. Sent once, never retried over a change made
+ * elsewhere: a stale one reads the record again, so that the form shows the stored values, and rejects. A record
+ * deleted by this window is left alone and resolves with `null`.
+ */
+export function updateRecord<E extends RecordEntity>(
+  client: QueryClient,
+  ref: RecordRef<E>,
+  patch: Patches[E],
+  expectedUpdatedAt: string,
+): Promise<Records[E] | null> {
+  return inRecordScope(client, ref, async () => {
+    if (isGone(ref)) return null;
+    try {
+      const record = await API[ref.entity].update(ref.id, patch, expectedUpdatedAt);
+      await store(client, ref, record);
+      return record;
+    } catch (error) {
+      if (isStale(error)) await reload(client, ref);
+      throw error;
+    }
+  });
+}
+
+/**
+ * What to say of a write refused with `error` that sent a value of a reference list in `field`. `not_found` does not say
+ * what is gone: when the record is still there, it is the value, deleted from its list meanwhile.
+ */
+export async function explainMissing(
+  client: QueryClient,
+  ref: RecordRef<RecordEntity>,
+  field: string,
+  error: unknown,
+): Promise<unknown> {
+  if (!isNotFound(error)) return error;
+  try {
+    await API[ref.entity].get(ref.id);
+  } catch (unread) {
+    return unread;
+  }
+  return referenceMissing(client, field);
+}
+
 export function createRecord<E extends RecordEntity>(
   client: QueryClient,
   entity: E,
@@ -122,11 +191,11 @@ export const restoreRecord = <E extends RecordEntity>(client: QueryClient, ref: 
   setArchived(client, ref, false);
 
 /** Hard delete. On success the unsaved state of the record is dropped; a refusal leaves everything as it was. */
-export function deleteRecord(client: QueryClient, ref: RecordRef<RecordEntity>): Promise<void> {
+export function deleteRecord(client: QueryClient, ref: RecordRef<DeletableEntity>): Promise<void> {
   return inRecordScope(client, ref, async () => {
     markGone(ref);
     try {
-      await API[ref.entity].remove(ref.id);
+      await REMOVE[ref.entity](ref.id);
     } catch (error) {
       unmarkGone(ref);
       throw error;
@@ -139,7 +208,7 @@ export function deleteRecord(client: QueryClient, ref: RecordRef<RecordEntity>):
   });
 }
 
-/** The writes of one record, for its page. */
+/** Archive and restore of one record, for its page. */
 export function useRecordWrites<E extends RecordEntity>(entity: E, id: string) {
   const client = useQueryClient();
   return useMemo(() => {
@@ -147,9 +216,14 @@ export function useRecordWrites<E extends RecordEntity>(entity: E, id: string) {
     return {
       archive: () => archiveRecord(client, ref),
       restore: () => restoreRecord(client, ref),
-      remove: () => deleteRecord(client, ref),
     };
   }, [client, entity, id]);
+}
+
+/** The hard delete of one record, for its page. */
+export function useDeleteRecord(entity: DeletableEntity, id: string) {
+  const client = useQueryClient();
+  return useCallback(() => deleteRecord(client, { entity, id }), [client, entity, id]);
 }
 
 export function useCreateRecord<E extends RecordEntity>(entity: E) {

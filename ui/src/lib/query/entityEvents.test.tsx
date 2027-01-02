@@ -16,17 +16,21 @@ const ev = (entity: string, ids: string[] = ["1"]): EntityChanged => ({ entity, 
 
 describe("rootsFor", () => {
   it("adds the derived roots to the entity", () => {
-    expect(rootsFor(ev("matter"))).toEqual(["matter", ...DEFAULT_DERIVED]);
+    expect(rootsFor(ev("note"))).toEqual(["note", ...DEFAULT_DERIVED]);
   });
 
-  // Spec #58 decision 2, spec #59 decision 2.
+  // Spec #58 decision 2, spec #59 decision 2, spec #73 decision 2.
   it.each([
     ["person_company", ["person", "company", "client"]],
     ["contact_point", ["person", "company", "client"]],
-    ["person", ["company", "client"]],
-    ["company", ["person", "client"]],
-    ["ref_value", ["person", "company", "client"]],
-    ["client", ["person", "company", "ref_value"]],
+    ["person", ["company", "client", "matter", "matter_party"]],
+    ["company", ["person", "client", "matter", "matter_party"]],
+    ["ref_value", ["person", "company", "client", "matter", "matter_party"]],
+    ["client", ["person", "company", "ref_value", "matter"]],
+    ["matter", ["person", "company", "ref_value"]],
+    ["matter_party", ["person", "company", "ref_value"]],
+    ["numbering_scheme", ["matter"]],
+    ["numbering_counter", ["matter"]],
   ])("invalidates what shows %s", (entity, also) => {
     expect(rootsFor(ev(entity))).toEqual([entity, ...DEFAULT_DERIVED, ...also]);
   });
@@ -34,9 +38,9 @@ describe("rootsFor", () => {
     expect(rootsFor(ev("*", []))).toBeNull();
   });
   it("includes per-entity extras once", () => {
-    DERIVED.matter = ["stats", "search"];
-    expect(rootsFor(ev("matter"))).toEqual(["matter", "dashboard", "search", "stats"]);
-    delete DERIVED.matter;
+    DERIVED.note = ["stats", "search"];
+    expect(rootsFor(ev("note"))).toEqual(["note", "dashboard", "search", "stats"]);
+    delete DERIVED.note;
   });
 });
 
@@ -58,7 +62,9 @@ describe("createInvalidator", () => {
       "company",
       "dashboard",
       "matter",
+      "matter_party",
       "person",
+      "ref_value",
       "search",
     ]);
   });
@@ -136,18 +142,20 @@ describe("onEntityChanged and the hook", () => {
     await vi.waitFor(() => expect(spy).toHaveBeenCalledWith());
     spy.mockClear();
     await emit(ev("person"));
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(5));
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(7));
     expect(spy.mock.calls.map((c) => c[0]?.queryKey?.[0]).sort()).toEqual([
       "client",
       "company",
       "dashboard",
+      "matter",
+      "matter_party",
       "person",
       "search",
     ]);
     view.unmount();
     await emit(ev("matter"));
     await new Promise((r) => setTimeout(r, 150));
-    expect(spy).toHaveBeenCalledTimes(5);
+    expect(spy).toHaveBeenCalledTimes(7);
   });
 });
 

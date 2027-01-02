@@ -1,10 +1,9 @@
-import { CircleAlert } from "lucide-react";
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { usePageFilter } from "@/app/shortcuts";
-import { Button } from "@/components/ui/button";
 import { type MessageKey, t } from "@/i18n";
 import { formatInteger } from "@/lib/format";
-import { SECONDARY_BUTTON } from "../buttons";
+import { CompactBlock, ListErrorBlock, OnlyArchivedBlock } from "../ListStates";
+import { SegmentedControl } from "../SegmentedControl";
 import { FilterChips, FilterPopover } from "./filters";
 import { isQueryFiltered } from "./model";
 import { TableToolbar } from "./TableToolbar";
@@ -18,35 +17,8 @@ const COUNT_ANNOUNCE_MS = 400;
 
 const plural = new Intl.PluralRules("fr-FR");
 
-function CompactBlock({
-  icon,
-  title,
-  text,
-  action,
-  alert = false,
-}: {
-  icon?: ReactNode;
-  title: string;
-  text?: string | undefined;
-  action?: { label: string; onClick: () => void } | undefined;
-  alert?: boolean;
-}) {
-  return (
-    <div
-      role={alert ? "alert" : undefined}
-      className="flex flex-1 flex-col items-center justify-center gap-1 px-6 py-10 text-center"
-    >
-      {icon}
-      <p className="titre-carte">{title}</p>
-      {text && <p className="corps max-w-112 text-muted-foreground">{text}</p>}
-      {action && (
-        <Button variant="outline" className={`mt-3 ${SECONDARY_BUTTON}`} onClick={action.onClick}>
-          {action.label}
-        </Button>
-      )}
-    </div>
-  );
-}
+const isInToolbar = <T,>(def: FilterDef<T>): def is Extract<FilterDef<T>, { kind: "select" | "multi_select" }> =>
+  def.kind === "select" && def.placement === "toolbar";
 
 /** Imperative access for the body: what it did is read in the frame's live region. */
 export interface ListFrameApi {
@@ -159,12 +131,15 @@ export function ListFrame<T>({
     const { [id]: _old, ...others } = query.filters;
     userPatch({ filters: value === undefined ? others : { ...others, [id]: value } });
   };
-  /** The value of a filter that is not offered here stays. */
-  const withoutFilters = () => {
-    const offered = new Set(filters.map((def) => def.id));
-    return Object.fromEntries(Object.entries(query.filters).filter(([id]) => !offered.has(id)));
+  /** The filters in the toolbar; the others are the popover's and the chips'. */
+  const segmented = filters.filter(isInToolbar);
+  const listed = filters.filter((def) => !isInToolbar(def));
+  /** The filter values without those of `cleared`: the value of a filter that is not offered here stays. */
+  const without = (cleared: readonly FilterDef<T>[]) => {
+    const ids = new Set(cleared.map((def) => def.id));
+    return Object.fromEntries(Object.entries(query.filters).filter(([id]) => !ids.has(id)));
   };
-  const clearFilters = () => userPatch({ filters: withoutFilters() });
+  const clearListed = () => userPatch({ filters: without(listed) });
 
   const focusSearch = useCallback(() => {
     searchRef.current?.focus();
@@ -203,15 +178,7 @@ export function ListFrame<T>({
 
   let block: ReactNode;
   if (status === "error") {
-    block = (
-      <CompactBlock
-        alert
-        icon={<CircleAlert className="mb-2 size-[1.5rem] text-destructive" aria-hidden="true" />}
-        title={t(errorTitle)}
-        text={errorDetail}
-        action={onRetry && { label: t("table.error.retry"), onClick: onRetry }}
-      />
-    );
+    block = <ListErrorBlock title={t(errorTitle)} text={errorDetail} onRetry={onRetry} />;
   } else if (ready && !bodyReady) {
     // The stored sort is being read: no flash of the default order (kit-ux.md §1.2).
     block = <div className="flex-1" />;
@@ -224,23 +191,14 @@ export function ListFrame<T>({
           action={{
             label: t(byFilters ? "table.empty.filtered.clear_filters" : "table.empty.filtered.clear_search"),
             onClick: () => {
-              userPatch(byFilters ? { filters: withoutFilters(), search: "" } : { search: "" });
+              userPatch(byFilters ? { filters: without(filters), search: "" } : { search: "" });
               focusSearch();
             },
           }}
         />
       );
     } else if (!query.showArchived && archived) {
-      block = (
-        <CompactBlock
-          title={t("table.empty.archived.title")}
-          text={t("table.empty.archived.text")}
-          action={{
-            label: t("table.archived.show"),
-            onClick: () => userPatch({ showArchived: true }),
-          }}
-        />
-      );
+      block = <OnlyArchivedBlock onShow={() => userPatch({ showArchived: true })} />;
     } else {
       block = (
         <p className="corps flex flex-1 items-center justify-center py-10 text-muted-foreground">
@@ -269,13 +227,29 @@ export function ListFrame<T>({
               ? { checked: query.showArchived, onChange: (showArchived) => userPatch({ showArchived }) }
               : undefined
           }
+          segmented={
+            segmented.length > 0 &&
+            segmented.map((def) => {
+              const value = query.filters[def.id];
+              return (
+                <SegmentedControl
+                  key={def.id}
+                  label={t(def.label)}
+                  disabled={!ready}
+                  value={(Array.isArray(value) && value[0]) || ""}
+                  segments={[{ value: "", label: t("table.filter.all") }, ...def.options]}
+                  onChange={(next) => setFilter(def.id, next === "" ? undefined : [next])}
+                />
+              );
+            })
+          }
           filter={
-            filters.length > 0 && (
+            listed.length > 0 && (
               <FilterPopover
-                filters={filters}
+                filters={listed}
                 values={query.filters}
                 onChange={setFilter}
-                onClearAll={clearFilters}
+                onClearAll={clearListed}
                 open={filtersOpen}
                 onOpenChange={(open) => {
                   setFiltersOpen(open);
@@ -291,7 +265,7 @@ export function ListFrame<T>({
       )}
       {!bulk && (
         <FilterChips
-          filters={filters}
+          filters={listed}
           values={query.filters}
           onEdit={(id) => {
             setFocusSection(id);
@@ -302,7 +276,7 @@ export function ListFrame<T>({
             filterButtonRef.current?.focus();
           }}
           onClearAll={() => {
-            clearFilters();
+            clearListed();
             filterButtonRef.current?.focus();
           }}
         />

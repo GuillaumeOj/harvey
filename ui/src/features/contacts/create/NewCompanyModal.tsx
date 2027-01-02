@@ -66,11 +66,22 @@ export const companyDraft = ({
   phones: [phone],
 });
 
-/** The fields of a new company, the first one focused; `prefix`: where they are in the form (`new_company.`). */
-export function CompanyFields({ prefix = "", sirenRequired = false }: { prefix?: string; sirenRequired?: boolean }) {
+/**
+ * The fields of a new company, the first one focused unless `autoFocus` is off; `prefix`: where they are in the form
+ * (`new_company.`).
+ */
+export function CompanyFields({
+  prefix = "",
+  sirenRequired = false,
+  autoFocus = true,
+}: {
+  prefix?: string;
+  sirenRequired?: boolean;
+  autoFocus?: boolean;
+}) {
   return (
     <>
-      <TextField name={`${prefix}name`} label={t("contacts.field.name")} required autoFocus />
+      <TextField name={`${prefix}name`} label={t("contacts.field.name")} required autoFocus={autoFocus} />
       <Field name={`${prefix}legal_form`} label={t("contacts.field.legal_form")}>
         <LegalFormControl name={`${prefix}legal_form`} />
       </Field>

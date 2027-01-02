@@ -4,9 +4,9 @@ import { commands, unwrap } from "@/lib/ipc";
 import { personName } from "./keys";
 
 type Archived = "exclude" | "only";
-type Find = (query: string, archived: Archived, limit: number) => Promise<MentionCandidate[]>;
+export type Find = (query: string, archived: Archived, limit: number) => Promise<MentionCandidate[]>;
 
-async function search(find: Find, query: string, { includeArchived, limit, signal }: SearchOptions) {
+export async function searchLiveFirst(find: Find, query: string, { includeArchived, limit, signal }: SearchOptions) {
   const live = await find(query, "exclude", limit);
   if (!includeArchived || live.length >= limit || signal.aborted) return live;
   return [...live, ...(await find(query, "only", limit - live.length))];
@@ -36,10 +36,10 @@ const companies: Find = async (query, archived, limit) => {
 
 export const personMentionSource: MentionSource = {
   entity: "person",
-  search: (query, options) => search(people, query, options),
+  search: (query, options) => searchLiveFirst(people, query, options),
 };
 
 export const companyMentionSource: MentionSource = {
   entity: "company",
-  search: (query, options) => search(companies, query, options),
+  search: (query, options) => searchLiveFirst(companies, query, options),
 };

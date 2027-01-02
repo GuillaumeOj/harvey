@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { RefColor } from "@/bindings";
 import type { MessageKey } from "@/i18n";
 import type { LocalDate } from "@/lib/format";
+import type { ComboboxOption, ComboboxSearchResult } from "../Combobox";
 
 export type SortDirection = "asc" | "desc";
 export type TableSortState = { column: string; direction: SortDirection } | null;
@@ -30,6 +31,8 @@ export interface ColumnDef<T> {
   align?: "start" | "end";
   /** Digits line up (dates, amounts, counts). Always on for `align: "end"`. */
   tabular?: boolean;
+  /** The column that names the record: emphasized, and followed by the « Archivé » pill. Default: the first one. */
+  main?: boolean;
 }
 
 export type FilterOption = { value: string; label: string; color?: RefColor };
@@ -40,6 +43,22 @@ export type FilterDef<T> =
       label: MessageKey;
       kind: "select" | "multi_select";
       options: FilterOption[];
+      /**
+       * `select` only: drawn in the toolbar as a segmented control, « Tous » first, rather than in the popover. It has
+       * no chip and the popover's badge does not count it. `label` names the control.
+       */
+      placement?: "toolbar";
+      match?: (row: T, values: string[]) => boolean;
+    }
+  | {
+      /** One record, searched for in the popover. Its value holds the record's id. */
+      id: string;
+      label: MessageKey;
+      kind: "record";
+      placeholder: MessageKey;
+      /** The chosen record as the field and the chip name it; the caller reads it from the id in the filter's value. */
+      selected: ComboboxOption | null;
+      search: (query: string) => Promise<ComboboxSearchResult>;
       match?: (row: T, values: string[]) => boolean;
     }
   | {

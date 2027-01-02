@@ -8,8 +8,8 @@ import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
 import { FOCUS_RING, ICON_14, SECTION_LINK } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
+import type { ContactChoice } from "../contacts/ContactPicker";
 import { ArchivedPill } from "../contacts/detail/pills";
-import type { ContactChoice } from "./create/clientForm";
 import { openNewClient } from "./create/register";
 
 export function ClientRecordSection({

@@ -17,6 +17,8 @@ interface TableToolbarProps {
   onSearch: (text: string) => void;
   /** `↓` in the field, or `Échap` in an empty one. */
   onLeave: () => void;
+  /** The filters that are segmented controls, after the search field. */
+  segmented?: ReactNode;
   /** The « Filtrer » button and its popover, when there are filters. */
   filter?: ReactNode;
   /** The archived switch, when the page gives `isArchived`. */
@@ -40,6 +42,7 @@ export function TableToolbar({
   placeholder,
   onSearch,
   onLeave,
+  segmented,
   filter,
   archived,
   count,
@@ -80,7 +83,9 @@ export function TableToolbar({
     <div className="@container flex flex-wrap items-center gap-2">
       <div
         className={cn(
-          "flex h-(--coque-controle) w-[26rem] min-w-64 max-w-full @max-[55rem]:w-[24.5rem] @max-[40rem]:w-full items-center gap-2 rounded-(--rayon-petit) border border-input bg-card pr-1.5 pl-2.5 focus-within:outline-2 focus-within:outline-ring focus-within:outline-solid",
+          // Narrower beside a segmented control, so that the count stays on the line.
+          segmented ? "w-[19.25rem]" : "w-[26rem] @max-[55rem]:w-[24.5rem]",
+          "flex h-(--coque-controle) min-w-64 max-w-full @max-[40rem]:w-full items-center gap-2 rounded-(--rayon-petit) border border-input bg-card pr-1.5 pl-2.5 focus-within:outline-2 focus-within:outline-ring focus-within:outline-solid",
           inert && "opacity-50",
         )}
       >
@@ -132,6 +137,7 @@ export function TableToolbar({
           )
         )}
       </div>
+      {segmented}
       {filter}
       {archived && (
         <div className={cn("flex items-center gap-2", disabled && "opacity-50")}>

@@ -6,23 +6,28 @@ import { type Resolver, useForm, useWatch } from "react-hook-form";
 import type { ClientLink_Serialize, ClientStage } from "@/bindings";
 import { FormBanner, QuickCreateModal, ShownError, toast } from "@/components/ui-kit";
 import { t } from "@/i18n";
-import { FOCUS_RING } from "@/lib/controlClasses";
+import { INLINE_LINK } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
 import { IpcError } from "@/lib/ipc";
 import { useRefList } from "@/lib/reference/useRefList";
-import { cn } from "@/lib/utils";
+import {
+  ChosenContact,
+  type ContactChoice,
+  ContactSearch,
+  NewContactHeading,
+  useNamePrefill,
+} from "../../contacts/ContactPicker";
 import { CompanyFields, companyDraft } from "../../contacts/create/NewCompanyModal";
 import { PersonFields, personDraft } from "../../contacts/create/NewPersonModal";
 import { useDuplicateAdvice } from "../../contacts/create/useDuplicateAdvice";
 import { isNotFound } from "../../contacts/errors";
 import type { ContactEntity } from "../../contacts/keys";
 import { useRecord } from "../../contacts/queries";
+import { KIND } from "../kind";
 import { useCreateClient } from "../writes";
-import { ChosenContact, ContactSearch, NewContactHeading } from "./ContactPicker";
 import {
   type ClientValues,
   type ContactBilling,
-  type ContactChoice,
   clientInput,
   clientSchema,
   contactBilling,
@@ -61,13 +66,7 @@ function ExistingRecord({
       id={id}
       message={record.archived_at === null ? exists : `${exists} ${t("clients.create.exists.archived")}`}
     >
-      <Link
-        ref={linkRef}
-        to="/clients/$id"
-        params={{ id: record.id }}
-        onClick={onOpen}
-        className={cn("corps rounded-(--rayon-petit) text-marque-primaire underline", FOCUS_RING)}
-      >
+      <Link ref={linkRef} to="/clients/$id" params={{ id: record.id }} onClick={onOpen} className={INLINE_LINK}>
         {t("clients.open_record")}
       </Link>
     </FormBanner>
@@ -108,8 +107,7 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
   // ---- Contact --------------------------------------------------------------------------------------------------
 
   const [searchText, setSearchText] = useState("");
-  /** What was last put in « Nom » of each kind: replaced by a new search text, unless the user changed it. */
-  const prefilled = useRef({ person: "", company: "" });
+  const { prefill } = useNamePrefill(form);
 
   /** Whom the billing values were typed for: a search in between changes nothing. */
   const billingOwner = useRef(contact?.id);
@@ -128,13 +126,7 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
     form.setValue("mode", next, { shouldDirty: true });
   };
   const startNew = (kind: ContactEntity) => {
-    const name = kind === "person" ? "new_person.last_name" : "new_company.name";
-    const text = searchText.trim();
-    const current = form.getValues(name);
-    if (current === "" || current === prefilled.current[kind]) {
-      form.setValue(name, text, { shouldDirty: true });
-      prefilled.current[kind] = text;
-    }
+    prefill(kind, searchText);
     show(kind === "person" ? "new_person" : "new_company", null);
   };
 
@@ -199,16 +191,29 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
     >
       {mode === "search" && (
         <ContactSearch
+          name="person_id"
+          label={t("clients.create.contact")}
+          placeholder={t("clients.create.contact_placeholder")}
+          noMatch={t("clients.create.no_contact")}
           text={searchText}
           onTextChange={setSearchText}
           onChoose={(choice) => show("chosen", choice)}
           onCreate={startNew}
         />
       )}
-      {chosen && <ChosenContact contact={chosen} archived={record?.archived_at != null} onChange={backToSearch} />}
+      {chosen && (
+        <ChosenContact
+          label={t("clients.create.contact")}
+          kind={chosen.kind}
+          name={chosen.name}
+          detail={t(KIND[chosen.kind].label)}
+          archived={record?.archived_at != null}
+          onChange={backToSearch}
+        />
+      )}
       {isNew && (
         <>
-          <NewContactHeading onSearch={backToSearch}>
+          <NewContactHeading searchLabel={t("clients.create.search_instead")} onSearch={backToSearch}>
             {t(mode === "new_person" ? "empty.personnes.action" : "empty.societes.action")}
           </NewContactHeading>
           {mode === "new_person" ? (

@@ -14,6 +14,8 @@ import { PersonPage } from "@/features/contacts/detail/PersonPage";
 import { CompaniesPage } from "@/features/contacts/lists/CompaniesPage";
 import { PersonsPage } from "@/features/contacts/lists/PersonsPage";
 import { DashboardPage } from "@/features/dashboard";
+import { MatterPage } from "@/features/matters/detail/MatterPage";
+import { MattersPage } from "@/features/matters/lists/MattersPage";
 import type { MessageKey } from "@/i18n";
 import { MAIN_SETTINGS_COMMANDS, settingQuery } from "@/lib/settings";
 import { NAV_ITEMS } from "./nav";
@@ -42,6 +44,7 @@ function placeholder<const P extends string>(path: P, titleKey: MessageKey) {
 }
 
 /** One page: a tab is a child route, read by the page itself, which stays mounted from one to the other. */
+const matterRoute = createRoute({ getParentRoute: () => rootRoute, path: "/dossiers/$id", component: MatterPage });
 const clientRoute = createRoute({ getParentRoute: () => rootRoute, path: "/clients/$id", component: ClientPage });
 
 const routeTree = rootRoute.addChildren([
@@ -57,11 +60,12 @@ const routeTree = rootRoute.addChildren([
   }),
   createRoute({ getParentRoute: () => rootRoute, path: "/personnes", component: PersonsPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/societes", component: CompaniesPage }),
-  ...NAV_ITEMS.filter((item) => !["/", "/clients", "/prospects", "/personnes", "/societes"].includes(item.to)).map(
-    (item) => placeholder(item.to, item.labelKey),
-  ),
+  createRoute({ getParentRoute: () => rootRoute, path: "/dossiers", component: MattersPage }),
+  ...NAV_ITEMS.filter(
+    (item) => !["/", "/clients", "/prospects", "/personnes", "/societes", "/dossiers"].includes(item.to),
+  ).map((item) => placeholder(item.to, item.labelKey)),
   clientRoute.addChildren([createRoute({ getParentRoute: () => clientRoute, path: "$tab" })]),
-  placeholder("/dossiers/$id", "nav.dossiers"),
+  matterRoute.addChildren([createRoute({ getParentRoute: () => matterRoute, path: "$tab" })]),
   createRoute({ getParentRoute: () => rootRoute, path: "/personnes/$id", component: PersonPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/societes/$id", component: CompanyPage }),
   placeholder("/validations", "nav.validations"),

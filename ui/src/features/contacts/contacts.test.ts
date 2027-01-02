@@ -5,7 +5,7 @@ import { company, FakeContacts, person } from "@/test/contacts";
 import { teardownTauriMocks } from "@/test/tauri";
 import { resetListViewState, useListViewState } from "./listViewState";
 import { personMentionSource } from "./mentions";
-import { notesAdapter } from "./notes";
+import { richTextAdapter } from "./richText";
 
 let server: FakeContacts;
 
@@ -71,7 +71,7 @@ it("keeps the view state of each list in memory", () => {
 
 it("reads the latest notes for a session", async () => {
   const client = server.client();
-  const adapter = notesAdapter(client, { entity: "company", id: "c1" });
+  const adapter = richTextAdapter(client, { entity: "company", id: "c1" });
   expect(adapter.recordKey).toBe("company:c1");
   expect(await adapter.fetchLatest()).toEqual({ document: null, updatedAt: company().updated_at });
 });

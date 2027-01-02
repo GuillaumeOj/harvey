@@ -130,15 +130,14 @@ describe("the page", () => {
     expect((await axe.run(main, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
   });
 
-  it("of a client: its section, no conversion, « Nouveau dossier » described as not ready", async () => {
+  it("of a client: its section, no conversion, « Nouveau dossier » ready", async () => {
     await show(prospect(asClient({ converted_at: "2026-02-02T10:00:00Z", contact_points: [] })));
     await heading("Hélène Aubry");
     expect(document.title).toBe("Clients · Harvey");
     expect(section()).toEqual(["Clients"]);
     expect(screen.queryByRole("button", { name: "Convertir en client" })).not.toBeInTheDocument();
     const matter = button("Nouveau dossier");
-    expect(matter).toHaveAttribute("aria-disabled", "true");
-    expect(matter).toHaveAccessibleDescription("Bientôt disponible");
+    expect(matter).not.toHaveAttribute("aria-disabled");
     expect(screen.getByText("Converti le").parentElement).toHaveTextContent("02/02/2026");
     expect(screen.queryByRole("combobox", { name: "Source" })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Premier contact" })).not.toBeInTheDocument();
@@ -842,7 +841,7 @@ describe("archive and delete", () => {
     await act_(user, "Actions sur le client", "Supprimer définitivement…");
     await user.click(await screen.findByRole("button", { name: "Supprimer définitivement" }));
     const refused = await screen.findByRole("alertdialog", { name: "Suppression impossible" });
-    expect(refused).toHaveTextContent("Cette fiche est liée à d’autres données.");
+    expect(refused).toHaveTextContent("Cette fiche est liée à d’autres données, par exemple un dossier.");
     await user.click(within(refused).getByRole("button", { name: "Archiver à la place" }));
     await waitFor(() => expect(stored().archived_at).not.toBeNull());
   });

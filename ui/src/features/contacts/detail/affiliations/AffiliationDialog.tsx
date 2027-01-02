@@ -22,11 +22,10 @@ import { appErrorOf } from "@/lib/errors";
 import { IpcError } from "@/lib/ipc";
 import { useRefList } from "@/lib/reference/useRefList";
 import { type Affiliation, useAffiliationWrites } from "../../affiliations";
-import { API } from "../../api";
 import { isNotFound } from "../../errors";
 import { type ContactEntity, detailKey, type Records } from "../../keys";
 import { SEARCH } from "../../search";
-import { referenceMissing } from "../../writes";
+import { recordMissing, referenceMissing } from "../../writes";
 import { ENTITY } from "../entity";
 
 /** The most propositions of the other side; a last line then asks to refine the text. */
@@ -135,15 +134,8 @@ export function AffiliationDialog<E extends ContactEntity>({
     client.getQueryData<Records[E]>(pageKey)?.affiliations.find((entry) => entry.id === id);
 
   /** What a `not_found` of a new affiliation means: the other side has gone, else the role has. */
-  const missingOnAdd = async (partyId: string) => {
-    try {
-      await API[other].get(partyId);
-    } catch (error) {
-      if (!isNotFound(error)) return error;
-      return new IpcError({ kind: "validation", field: "party", key: "affiliation.party_gone" });
-    }
-    return referenceMissing(client, "role_id");
-  };
+  const missingOnAdd = async (partyId: string) =>
+    (await recordMissing({ entity: other, id: partyId }, "party")) ?? referenceMissing(client, "role_id");
 
   const add = async ({ party, role_id, start_date, end_date, is_primary_contact }: Values) => {
     const partyId = (party as ComboboxOption).value;

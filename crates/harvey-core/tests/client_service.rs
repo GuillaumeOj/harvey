@@ -1450,13 +1450,16 @@ async fn archive_and_restore() {
     assert_eq!(archived.contact.archived_at, None, "the person stays");
     assert!(archived.updated_at > client.updated_at);
     assert_eq!(f.archive_client(client.id).await.unwrap(), archived);
-    let restored = f.svc.client_restore(client.id).await.unwrap();
+    let restored = f.svc.client_restore(client.id, &[]).await.unwrap();
     assert_eq!(restored.archived_at, None);
-    assert_eq!(f.svc.client_restore(client.id).await.unwrap(), restored);
+    assert_eq!(
+        f.svc.client_restore(client.id, &[]).await.unwrap(),
+        restored
+    );
     assert_eq!(f.logged(skip).await, ["client archive", "client restore"]);
     for done in [
         f.archive_client(Id::new()).await,
-        f.svc.client_restore(Id::new()).await,
+        f.svc.client_restore(Id::new(), &[]).await,
     ] {
         assert_eq!(done, Err(NO_CLIENT));
     }

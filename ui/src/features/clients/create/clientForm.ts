@@ -5,15 +5,13 @@ import { appErrorOf } from "@/lib/errors";
 import { todayLocalDate } from "@/lib/format";
 import { compactIdentifier } from "@/lib/identifiers";
 import { IpcError } from "@/lib/ipc";
+import type { ContactChoice } from "../../contacts/ContactPicker";
 import { billingAddressOf, type ContactPointInput } from "../../contacts/contactPoints";
 import { type CompanyValues, companyInput, companySchema, EMPTY_COMPANY } from "../../contacts/create/NewCompanyModal";
 import { EMPTY_PERSON, type PersonValues, personInput, personSchema } from "../../contacts/create/NewPersonModal";
-import { onFormField } from "../../contacts/create/submit";
+import { underPrefix } from "../../contacts/create/submit";
 import { FRANCE } from "../../contacts/detail/points/countries";
-import type { Company, ContactEntity, Person } from "../../contacts/keys";
-
-/** A contact as the search or the page that opens the modal gives it. */
-export type ContactChoice = { kind: ContactEntity; id: string; name: string };
+import type { Company, Person } from "../../contacts/keys";
 
 const base = z.object({
   /** Where the contact comes from: searched, chosen, or created with the record. */
@@ -148,8 +146,7 @@ export function onClientField(error: unknown, input: ClientCreate_Deserialize): 
     if (!appError.field.startsWith(`${name}.`)) continue;
     const own = new IpcError({ ...appError, field: appError.field.slice(name.length + 1) });
     const points = (input[name]?.contact_points ?? []) as ContactPointInput[];
-    const mapped = appErrorOf(onFormField(own, points));
-    return mapped?.kind === "validation" ? new IpcError({ ...mapped, field: `${name}.${mapped.field}` }) : error;
+    return underPrefix(own, name, points);
   }
   if (appError.field === "billing_siren" && input.new_company) {
     return new IpcError({ ...appError, field: "new_company.siren" });

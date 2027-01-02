@@ -97,7 +97,7 @@ impl Fixture {
     /// Archives the client `id`, not its matters.
     pub async fn archive_client(&self, id: Id) -> Result<Client, CoreError> {
         let options = ClientArchiveOptions::default();
-        self.svc.client_archive(id, options).await
+        self.svc.client_archive(id, options).await.map(|a| a.client)
     }
 
     /// Runs `sql` with `binds`, behind the service's back.

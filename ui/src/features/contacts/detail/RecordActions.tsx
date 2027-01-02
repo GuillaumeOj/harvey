@@ -1,7 +1,7 @@
 /** Archive, restore and delete of a record (contacts-ux.md §10): the « … » menu and its dialogs. */
 import { useNavigate } from "@tanstack/react-router";
 import { EllipsisIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, type Ref, useRef, useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,8 +14,9 @@ import { type MessageKey, t } from "@/i18n";
 import { ICON, ICON_BUTTON, ICON_BUTTON_HELD } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import { useRecordWrites } from "../writes";
-import { RECORD, type RecordKind } from "./entity";
+import { useClientArchive } from "../../clients/dialogs/useClientArchive";
+import { useDeleteRecord, useRecordWrites } from "../writes";
+import { type DeletableKind, RECORD, type RecordKind } from "./entity";
 import { useDropPointForm } from "./points/usePointForms";
 
 /** Archive and restore with their toasts. `archive` rejects; `restore` says its failure itself. */
@@ -37,8 +38,53 @@ export function useArchiving(kind: RecordKind, id: string) {
 
 type OpenDialog = "delete" | "refused";
 
+/** The « … » button of a record and its menu. */
+export function RecordMenu({
+  label,
+  triggerRef,
+  children,
+}: {
+  label: string;
+  triggerRef: Ref<HTMLButtonElement>;
+  children: ReactNode;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+      <DropdownMenuTrigger asChild>
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-label={label}
+          className={cn(ICON_BUTTON, menuOpen && ICON_BUTTON_HELD)}
+        >
+          <EllipsisIcon className={ICON} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** « Archiver » or « Restaurer », whichever applies. */
+export function ArchiveMenuItem({
+  archived,
+  archive,
+  restore,
+}: { archived: boolean } & ReturnType<typeof useArchiving>) {
+  return archived ? (
+    <DropdownMenuItem onSelect={() => void restore()}>{t("contacts.action.restore")}</DropdownMenuItem>
+  ) : (
+    <DropdownMenuItem onSelect={() => void archive().catch(toastError)}>
+      {t("contacts.action.archive")}
+    </DropdownMenuItem>
+  );
+}
+
 interface RecordActionsProps {
-  kind: RecordKind;
+  kind: DeletableKind;
   id: string;
   name: string;
   archived: boolean;
@@ -48,12 +94,12 @@ interface RecordActionsProps {
 
 export function RecordActions({ kind, id, name, archived, deleteText = "contacts.delete.text" }: RecordActionsProps) {
   const { entity, list, actions, deleted: deletedText, deleteTitle } = RECORD[kind];
-  const writes = useRecordWrites(entity, id);
-  const { archive, restore } = useArchiving(kind, id);
+  const deleteRecord = useDeleteRecord(entity, id);
+  const archiving = useArchiving(kind, id);
+  const { restore } = archiving;
   const navigate = useNavigate();
   const dropPointForm = useDropPointForm();
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setShownDialog] = useState<OpenDialog | null>(null);
   // The dialog that closes calls back with the functions of its last render: they read the current state here.
   const current = useRef<OpenDialog | null>(null);
@@ -64,13 +110,22 @@ export function RecordActions({ kind, id, name, archived, deleteText = "contacts
   /** Whether the record was archived when the delete was refused: archiving it from there does not change the text. */
   const [refusedArchived, setRefusedArchived] = useState(false);
   const deleted = useRef(false);
+  // A client's open matters are asked about first; a contact is archived at once.
+  const clientArchive = useClientArchive({
+    stage: kind === "prospect" ? "prospect" : "client",
+    id,
+    name,
+    archived,
+    onReturnFocus: () => triggerRef.current?.focus(),
+  });
+  const archive = entity === "client" ? clientArchive.request : archiving.archive;
   const close = (kind: OpenDialog) => (open: boolean) => {
     if (!open && current.current === kind) setDialog(null);
   };
 
   const remove = async () => {
     try {
-      await writes.remove();
+      await deleteRecord();
     } catch (error) {
       const reason = appErrorOf(error);
       if (reason?.kind !== "conflict" || reason.key !== `${entity}.has_linked_data`) throw error;
@@ -87,36 +142,18 @@ export function RecordActions({ kind, id, name, archived, deleteText = "contacts
   /** Once a dialog has closed: the list after a delete, nothing if the refusal has opened, else the button. */
   const afterDialog = () => {
     if (deleted.current) void navigate({ to: list });
-    else if (current.current === null) triggerRef.current?.focus();
+    else if (current.current === null && !clientArchive.asking()) triggerRef.current?.focus();
   };
 
   return (
     <>
-      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-        <DropdownMenuTrigger asChild>
-          <button
-            ref={triggerRef}
-            type="button"
-            aria-label={t(actions)}
-            className={cn(ICON_BUTTON, menuOpen && ICON_BUTTON_HELD)}
-          >
-            <EllipsisIcon className={ICON} strokeWidth={1.5} aria-hidden="true" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-60">
-          {archived ? (
-            <DropdownMenuItem onSelect={() => void restore()}>{t("contacts.action.restore")}</DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem onSelect={() => void archive().catch(toastError)}>
-              {t("contacts.action.archive")}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-destructive" onSelect={() => setDialog("delete")}>
-            {t("contacts.action.delete")}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <RecordMenu label={t(actions)} triggerRef={triggerRef}>
+        <ArchiveMenuItem archived={archived} archive={archive} restore={restore} />
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="text-destructive" onSelect={() => setDialog("delete")}>
+          {t("contacts.action.delete")}
+        </DropdownMenuItem>
+      </RecordMenu>
       <ConfirmDialog
         open={dialog === "delete"}
         onOpenChange={close("delete")}
@@ -141,6 +178,7 @@ export function RecordActions({ kind, id, name, archived, deleteText = "contacts
         })}
         onReturnFocus={afterDialog}
       />
+      {clientArchive.dialog}
     </>
   );
 }

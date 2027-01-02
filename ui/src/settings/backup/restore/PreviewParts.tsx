@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { Notice } from "../../Notice";
 
 /** The order of the counted tables. One that is not here comes after them. */
-const TABLES = ["client", "person", "company", "contact_point"];
+const TABLES = ["client", "matter", "person", "company", "contact_point"];
 
 /**
  * « 19 clients et prospects », one line per table that the catalog names (`settings.backup.restore.count.<table>`): the

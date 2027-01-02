@@ -4,7 +4,16 @@
  */
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
-import { type ChangeEvent, type ComponentProps, type ReactNode, useId, useState } from "react";
+import {
+  type ChangeEvent,
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+  useId,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { fieldNotes, savedAnnouncement, useAnnounce } from "@/components/ui-kit";
 import { SaveFeedback } from "@/components/ui-kit/form/SaveFeedback";
@@ -44,13 +53,47 @@ export interface RecordFieldProps {
   /** After the control, on its line. */
   aside?: ReactNode;
   /** A line under the control. */
-  help?: string;
+  help?: string | undefined;
+  /**
+   * `row` (default): the label on the left, as in a card. `stacked`: above the control, in a line of values. `title`:
+   * the field of a page's heading, its label only said, its `help` shown while it is edited. The last two move nothing
+   * around them when they save.
+   */
+  layout?: "row" | "stacked" | "title";
   children: (control: RecordControl) => ReactNode;
 }
 
-export function RecordField({ label, binding, required = false, width, aside, help, children }: RecordFieldProps) {
+/** The line under a `ValueLine` where its `stacked` fields put their errors and notices. */
+const LineMessages = createContext<HTMLElement | null>(null);
+
+/**
+ * A line of `stacked` values. Their errors and notices go under it, each on a full-width line that starts with its
+ * field's name: under the field itself they would widen its column or print over the next one.
+ */
+export function ValueLine({ children }: { children: ReactNode }) {
+  const [below, setBelow] = useState<HTMLDivElement | null>(null);
+  return (
+    <LineMessages value={below}>
+      <div className="mt-3 flex flex-wrap items-start gap-x-6 gap-y-4">{children}</div>
+      {/* Room above for « Enregistré ». */}
+      <div ref={setBelow} className="-mx-2 mt-5 flex flex-col gap-1 empty:hidden" />
+    </LineMessages>
+  );
+}
+
+export function RecordField({
+  label,
+  binding,
+  required = false,
+  width,
+  aside,
+  help,
+  layout = "row",
+  children,
+}: RecordFieldProps) {
   const id = useId();
   const { error, note, feedback, retry } = binding;
+  const below = useContext(LineMessages);
   const notes = note && fieldNotes(note, `${id}-note`, { disabled: false, onRetry: retry });
   const errorId = `${id}-error`;
   const helpId = `${id}-help`;
@@ -58,11 +101,49 @@ export function RecordField({ label, binding, required = false, width, aside, he
     .filter(Boolean)
     .join(" ");
   const state = error !== undefined ? line.error : note === "conflict" ? line.conflict : line.hover;
+  const saved = <SaveFeedback state={feedback} savingLabel={t("firm.saving")} savedLabel={t("settings.saved")} />;
+  const helpLine = (
+    <p
+      id={helpId}
+      className={cn(
+        "text-[0.75rem]/[1rem] text-muted-foreground",
+        layout === "title" ? "hidden group-focus-within:block" : "px-2 pb-1",
+      )}
+    >
+      {help}
+    </p>
+  );
+  const messages = (
+    <>
+      {notes && <div className="px-2 pb-1">{notes.content}</div>}
+      {error !== undefined && (
+        <p id={errorId} role="alert" className="corps flex items-start gap-1 px-2 pb-1 text-destructive">
+          <CircleAlert className={cn(ICON_14, "mt-0.5")} aria-hidden="true" />
+          <span>
+            <span className="sr-only">{t("form.error_prefix")} </span>
+            {error}
+          </span>
+        </p>
+      )}
+    </>
+  );
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-x-2 @lg:grid-cols-[10.5rem_minmax(0,1fr)_7.5rem]">
+    <div
+      className={cn(
+        layout === "row" &&
+          "grid grid-cols-[minmax(0,1fr)_7.5rem] gap-x-2 @lg:grid-cols-[10.5rem_minmax(0,1fr)_7.5rem]",
+        layout !== "row" && "relative flex min-w-0 flex-col",
+        layout === "title" && "group w-full",
+      )}
+    >
       <label
         htmlFor={id}
-        className="corps col-span-2 px-2 pt-1 text-muted-foreground @lg:col-span-1 @lg:px-0 @lg:pt-[0.5625rem]"
+        className={cn(
+          layout === "row" &&
+            "corps col-span-2 px-2 pt-1 text-muted-foreground @lg:col-span-1 @lg:px-0 @lg:pt-[0.5625rem]",
+          layout === "stacked" && "legende px-2 text-muted-foreground",
+          layout === "title" && "sr-only",
+        )}
       >
         {label}
       </label>
@@ -79,25 +160,34 @@ export function RecordField({ label, binding, required = false, width, aside, he
           </div>
           {aside}
         </div>
-        {help !== undefined && (
-          <p id={helpId} className="px-2 pb-1 text-[0.75rem]/[1rem] text-muted-foreground">
-            {help}
-          </p>
-        )}
-        {notes && <div className="px-2 pb-1">{notes.content}</div>}
-        {error !== undefined && (
-          <p id={errorId} role="alert" className="corps flex items-start gap-1 px-2 pb-1 text-destructive">
-            <CircleAlert className={cn(ICON_14, "mt-0.5")} aria-hidden="true" />
-            <span>
-              <span className="sr-only">{t("form.error_prefix")} </span>
-              {error}
-            </span>
-          </p>
-        )}
+        {help !== undefined && layout !== "title" && helpLine}
+        {layout === "stacked" && below
+          ? (notes || error !== undefined) &&
+            createPortal(
+              <div className="flex flex-col">
+                {/* Each message names its field: they are no longer next to it. */}
+                <p aria-hidden="true" className="legende px-2 text-muted-foreground">
+                  {label}
+                </p>
+                {messages}
+              </div>,
+              below,
+            )
+          : messages}
       </div>
-      <div className="flex h-9 items-center justify-end">
-        <SaveFeedback state={feedback} savingLabel={t("firm.saving")} savedLabel={t("settings.saved")} />
-      </div>
+      {layout === "row" && <div className="flex h-9 items-center justify-end">{saved}</div>}
+      {layout !== "row" && (
+        // Under the field and out of the flow: nothing moves when it shows.
+        <div
+          className={cn(
+            "pointer-events-none absolute top-full flex items-center gap-3 whitespace-nowrap",
+            layout === "title" ? "right-2" : "left-2",
+          )}
+        >
+          {layout === "title" && help !== undefined && helpLine}
+          {saved}
+        </div>
+      )}
     </div>
   );
 }
@@ -140,7 +230,8 @@ export function RecordText({
   const { value, onChange, onBlur, onKeyDown } = field.binding;
   const empty = useEmptyText(onBlur, example);
   const text = cn(
-    "corps px-2 py-[0.5625rem] wrap-anywhere whitespace-pre-wrap",
+    field.layout === "title" ? "titre-page px-2 py-1" : "corps px-2 py-[0.5625rem]",
+    "wrap-anywhere whitespace-pre-wrap",
     uppercase && "uppercase placeholder:normal-case",
   );
   return (
@@ -154,6 +245,8 @@ export function RecordText({
           <textarea
             {...control}
             rows={1}
+            // In a line of values the text sizes the field, not the default of twenty columns.
+            {...(field.layout === "stacked" && { cols: 1 })}
             value={value}
             {...empty}
             autoComplete="off"
@@ -209,7 +302,11 @@ export function RecordSelect({
             {...control}
             className={cn(
               className,
-              "pr-2 not-focus-visible:not-hover:not-data-[state=open]:[&>svg]:opacity-0",
+              "pr-2",
+              // In a line of values nothing else says that it opens: the chevron stays, beside the value.
+              field.layout === "stacked"
+                ? "w-fit max-w-full"
+                : "not-focus-visible:not-hover:not-data-[state=open]:[&>svg]:opacity-0",
               value === "" && "text-muted-foreground",
             )}
             // `↩` opens the list; only `Échap` is the field's.

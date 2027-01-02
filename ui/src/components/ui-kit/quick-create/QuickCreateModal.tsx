@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { type FieldValues, type UseFormReturn, useFormState } from "react-hook-form";
+import { type FieldValues, type Path, type UseFormReturn, useFormState } from "react-hook-form";
 import { Keycap } from "@/app/shell/Keycap";
 import { useModalOpen } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ import { DiscardDialog } from "../DiscardDialog";
 import { FormBanner } from "../FormBanner";
 import { Form } from "../form/Form";
 import { mapAppErrorToForm } from "../form/mapAppErrorToForm";
-import { QuickCreateReturnTo } from "./host";
+import { openQuickCreate, QuickCreateReturnTo } from "./host";
 
 /** Thrown by `onSubmit` for a failure its own fields already show: no banner. */
 export class ShownError extends Error {}
@@ -61,6 +61,8 @@ export interface QuickCreateModalProps<V extends FieldValues> {
   describedBy?: string | undefined;
   /** What a submit made before the modal opened was refused with: shown at once, as that of its own submit. */
   initialError?: unknown;
+  /** The field focused as the modal opens. Default: the first control. */
+  initialFocus?: Path<V> | undefined;
   /** What the focus goes back to, for a modal opened by code that knows it. Default: what had it. */
   opener?: HTMLElement | null | undefined;
   /** The fields. */
@@ -80,6 +82,13 @@ export function useQuickCreateClose(): RequestClose {
   const requestClose = useContext(RequestCloseContext);
   if (!requestClose) throw new Error("useQuickCreateClose must be used inside a QuickCreateModal");
   return requestClose;
+}
+
+/** For the content of a `QuickCreateModal`: another one in its place, which returns the focus to the same control. */
+export function useReplaceQuickCreate() {
+  const requestClose = useQuickCreateClose();
+  const returnTo = useContext(QuickCreateReturnTo);
+  return (id: Parameters<typeof openQuickCreate>[0]) => requestClose(() => openQuickCreate(id, returnTo ?? undefined));
 }
 
 function isMultiline(target: EventTarget | null): boolean {
@@ -108,6 +117,7 @@ export function QuickCreateModal<V extends FieldValues>({
   submitHint = true,
   describedBy,
   initialError,
+  initialFocus,
   opener,
   children,
 }: QuickCreateModalProps<V>) {
@@ -228,7 +238,12 @@ export function QuickCreateModal<V extends FieldValues>({
           aria-modal="true"
           className="fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-(--kit-modale-largeur) min-w-80 max-w-[90vw] -translate-x-1/2 -translate-y-1/2 animate-[kit-modal-in_var(--duree)_ease-out] flex-col rounded-(--rayon-grand) border border-border bg-card shadow-flottant outline-none"
           onOpenAutoFocus={(event) => {
-            if (initialError === undefined) return;
+            if (initialError === undefined) {
+              if (initialFocus === undefined) return;
+              event.preventDefault();
+              form.setFocus(initialFocus);
+              return;
+            }
             // The field with the error takes the focus.
             if (mapAppErrorToForm(initialError, form)) event.preventDefault();
             else setBanner(formatAppError(initialError));
