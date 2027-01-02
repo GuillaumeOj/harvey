@@ -77,7 +77,9 @@ describe("the client", () => {
     expect(within(clients).getByRole("option", { name: /Hélène Aubry.*client.*Personne/ })).toBeInTheDocument();
     const prospects = screen.getByRole("group", { name: "Prospects" });
     expect(within(prospects).getByRole("option", { name: /Claire Aubry.*prospect/ })).toBeInTheDocument();
-    expect((await axe.run(dialog(), { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+    expect(
+      (await act(() => axe.run(dialog(), { rules: { "color-contrast": { enabled: false } } }))).violations,
+    ).toEqual([]);
   });
 
   it("shows the chosen one, and « Changer » goes back to the search with its text", async () => {

@@ -23,6 +23,7 @@ import { clientRecord } from "@/test/clients";
 import { company, person } from "@/test/contacts";
 import { defaultAnswer } from "@/test/defaults";
 import { typeAtEnd } from "@/test/editor";
+import { matter } from "@/test/matters";
 import { teardownTauriMocks } from "@/test/tauri";
 import { createAppRouter } from "./routes";
 import { AppShell } from "./shell/AppShell";
@@ -70,6 +71,7 @@ beforeEach(() => {
       if (cmd === "person_get") return person({ id });
       if (cmd === "company_get") return company({ id });
       if (cmd === "client_get") return clientRecord({ id });
+      if (cmd === "matter_get") return matter({ id });
       return defaultAnswer(cmd);
     },
     { shouldMockEvents: true },

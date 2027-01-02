@@ -17,6 +17,7 @@ import { events } from "@/lib/ipc";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { makeStatus, settle } from "@/test/backup";
 import { DEFAULT_SETTINGS, defaultAnswer } from "@/test/defaults";
+import { matter } from "@/test/matters";
 import { teardownTauriMocks } from "@/test/tauri";
 import { registerQuickCreate } from "../quickCreate";
 import { createAppRouter } from "../routes";
@@ -48,6 +49,7 @@ function mockBackend() {
         stored = (args as { value: boolean }).value;
         return null;
       }
+      if (cmd === "matter_get") return matter({ id: (args as { id: string }).id });
       return defaultAnswer(cmd);
     },
     { shouldMockEvents: true },
