@@ -34,3 +34,8 @@ git config "$scope" filter.lfs.required true
 
 echo "setup-lfs: Git LFS filter set ($scope, $lfs)."
 echo "setup-lfs: if images show as text (LFS pointers), run \`git lfs pull\`."
+
+# With no pre-push hook, the filter's first run makes git-lfs add hooks that fail where git-lfs is not in PATH.
+if [[ ! -e "$(git rev-parse --git-path hooks)/pre-push" ]]; then
+  echo "setup-lfs: no pre-push hook yet: run \`bunx lefthook install\` here before any other git command." >&2
+fi

@@ -337,7 +337,7 @@ worktrees:
 ```sh
 brew install git-lfs
 scripts/setup-lfs.sh
-git lfs pull   # only if images were checked out before this, as text
+git lfs pull   # in each worktree where images were checked out before this, as text
 ```
 
 The script writes the LFS filter to the repository's config, shared by all its worktrees, with the absolute path of
@@ -347,7 +347,7 @@ does not read. `--worktree` sets up the current worktree only.
 The upload runs in the lefthook `pre-push` hook (step 5). The images are not uploaded, and are then missing on the
 server, when:
 
-- `LEFTHOOK=0 git push` skips the hook;
+- `git push --no-verify` or `LEFTHOOK=0 git push` skips the hook;
 - the hook does not find lefthook (no `bun install` in the worktree): it prints `Can't find lefthook in PATH` and lets
   the push go on;
 - the checkout you push from has a `lefthook.yml` without the `pre-push` entry (a branch, or a `main`, older than it).
@@ -356,7 +356,9 @@ In each case, send them with `git lfs push origin <branch>`.
 
 With no `pre-push` hook yet, the first run of the filter makes git-lfs add hooks of its own: `pre-push`, which
 `bunx lefthook install` renames to `pre-push.old`, and `post-checkout`, `post-commit` and `post-merge`, which are for
-file locking and unused here. With lefthook's `pre-push` already there, it adds none.
+file locking and unused here. Those three stop with an error where `git-lfs` is not in `PATH` (an app started from the
+Finder), so that `git switch` and `git worktree add` report a failure: delete them from `.git/hooks` if you have them.
+With lefthook's `pre-push` already there, it adds none: run `bunx lefthook install` before the setup script.
 
 #### A branch with raw PNGs
 
@@ -368,6 +370,9 @@ git add --renormalize .orchestrator
 git commit -m "chore: store the PNGs with Git LFS"
 git lfs fsck --pointers HEAD
 ```
+
+The guard only reads the last commit: the raw images stay in the branch's history, and reach `main` with it unless the
+pull request is squashed.
 
 ### SQL migrations and the FTS5 / trigger convention
 
