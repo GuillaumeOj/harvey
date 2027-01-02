@@ -153,6 +153,7 @@ describe("the list", () => {
     put(clerk());
     await user.click(screen.getByRole("button", { name: "Réessayer" }));
     expect(await screen.findByText("Greffe civil")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ajouter une partie" })).toHaveFocus());
   });
 });
 

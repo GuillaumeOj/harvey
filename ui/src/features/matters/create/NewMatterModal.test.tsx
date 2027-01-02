@@ -234,6 +234,7 @@ describe("the creation", () => {
     await choose(user);
     await pick(user, /^Statut/, "Audience fixée");
     await user.type(title(), "Divorce");
+    app.contacts.refs.matter_status = app.contacts.refs.matter_status?.filter(({ id }) => id !== "hearing") ?? [];
     app.matters.fail("matter_create", { kind: "not_found" });
     await user.click(button("Créer"));
     expect(

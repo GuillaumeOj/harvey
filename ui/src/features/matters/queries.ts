@@ -1,5 +1,5 @@
 /** The reads of matters and of their parties (#73). `entity_changed` refetches them (lib/query/entityEvents.ts). */
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, type QueryClient, useQuery } from "@tanstack/react-query";
 import type {
   MatterListFilter_Deserialize,
   MatterParty_Serialize,
@@ -22,11 +22,24 @@ export type MatterListParams = {
   statusIds?: string[];
   areaIds?: string[];
   archived?: boolean;
+  /** The server's order, by reference and ascending by default. */
+  sort?: MatterListFilter_Deserialize["sort"];
+  direction?: MatterListFilter_Deserialize["direction"];
 };
 
-const listFilter = ({ clientId, semantics = [], statusIds = [], areaIds = [], ...search }: MatterListParams) =>
+const listFilter = ({
+  clientId,
+  semantics = [],
+  statusIds = [],
+  areaIds = [],
+  sort,
+  direction,
+  ...search
+}: MatterListParams) =>
   ({
     ...listParams(search),
+    ...(sort && { sort }),
+    ...(direction && { direction }),
     client_id: clientId ?? null,
     semantics,
     status_ids: statusIds,
@@ -54,15 +67,22 @@ export function useMatterList(params: MatterListParams = {}, { enabled = true }:
   });
 }
 
-/** How many matters match, without the rows. */
-export function useMatterCount(params: MatterListParams = {}, { enabled = true }: { enabled?: boolean } = {}) {
+const countQuery = (params: MatterListParams) => {
   const filter = { ...listFilter(params), limit: 1 };
-  return useQuery<number, IpcError>({
+  return {
     queryKey: listKey("matter", filter),
     queryFn: async () => (await unwrap(commands.matterList(filter))).total,
-    enabled,
-  });
+  };
+};
+
+/** How many matters match, without the rows. */
+export function useMatterCount(params: MatterListParams = {}, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery<number, IpcError>({ ...countQuery(params), enabled });
 }
+
+/** The count as it is now, for what is about to be done with it. */
+export const fetchMatterCount = (client: QueryClient, params: MatterListParams): Promise<number> =>
+  client.fetchQuery({ ...countQuery(params), staleTime: 0, retry: false });
 
 /**
  * The reference a new matter would get. Not asked before a client is chosen. Each choice has its own key, so a late

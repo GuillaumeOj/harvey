@@ -58,7 +58,11 @@ export default function PartiesTab({ matter }: MatterProps) {
           <p role="alert" className="corps text-muted-foreground">
             {formatReadError(query.error)}
           </p>
-          <Button variant="outline" className={SECONDARY_BUTTON} onClick={() => void query.refetch()}>
+          <Button
+            variant="outline"
+            className={SECONDARY_BUTTON}
+            onClick={() => void query.refetch().then(() => focusAfter("add"))}
+          >
             {t("table.error.retry")}
           </Button>
         </div>

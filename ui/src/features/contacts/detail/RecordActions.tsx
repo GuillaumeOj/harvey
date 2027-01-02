@@ -14,6 +14,7 @@ import { type MessageKey, t } from "@/i18n";
 import { ICON, ICON_BUTTON, ICON_BUTTON_HELD } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { useClientArchive } from "../../clients/dialogs/useClientArchive";
 import { useDeleteRecord, useRecordWrites } from "../writes";
 import { type DeletableKind, RECORD, type RecordKind } from "./entity";
 import { useDropPointForm } from "./points/usePointForms";
@@ -94,7 +95,8 @@ interface RecordActionsProps {
 export function RecordActions({ kind, id, name, archived, deleteText = "contacts.delete.text" }: RecordActionsProps) {
   const { entity, list, actions, deleted: deletedText, deleteTitle } = RECORD[kind];
   const deleteRecord = useDeleteRecord(entity, id);
-  const { archive, restore } = useArchiving(kind, id);
+  const archiving = useArchiving(kind, id);
+  const { restore } = archiving;
   const navigate = useNavigate();
   const dropPointForm = useDropPointForm();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -108,6 +110,15 @@ export function RecordActions({ kind, id, name, archived, deleteText = "contacts
   /** Whether the record was archived when the delete was refused: archiving it from there does not change the text. */
   const [refusedArchived, setRefusedArchived] = useState(false);
   const deleted = useRef(false);
+  // A client's open matters are asked about first; a contact is archived at once.
+  const clientArchive = useClientArchive({
+    stage: kind === "prospect" ? "prospect" : "client",
+    id,
+    name,
+    archived,
+    onReturnFocus: () => triggerRef.current?.focus(),
+  });
+  const archive = entity === "client" ? clientArchive.request : archiving.archive;
   const close = (kind: OpenDialog) => (open: boolean) => {
     if (!open && current.current === kind) setDialog(null);
   };
@@ -131,7 +142,7 @@ export function RecordActions({ kind, id, name, archived, deleteText = "contacts
   /** Once a dialog has closed: the list after a delete, nothing if the refusal has opened, else the button. */
   const afterDialog = () => {
     if (deleted.current) void navigate({ to: list });
-    else if (current.current === null) triggerRef.current?.focus();
+    else if (current.current === null && !clientArchive.asking()) triggerRef.current?.focus();
   };
 
   return (
@@ -167,6 +178,7 @@ export function RecordActions({ kind, id, name, archived, deleteText = "contacts
         })}
         onReturnFocus={afterDialog}
       />
+      {clientArchive.dialog}
     </>
   );
 }

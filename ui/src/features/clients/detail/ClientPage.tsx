@@ -2,12 +2,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { LoaderCircle, MailIcon, PhoneIcon, UserCheckIcon } from "lucide-react";
-import { type ReactElement, type Ref, useId, useRef, useState } from "react";
+import { type Ref, useId, useRef, useState } from "react";
 import type { ContactPointKind } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ExternalLink, StatusBadge, TabList, TabPanel, toast, toastError } from "@/components/ui-kit";
-import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
-import { Hidden, Tip } from "@/components/ui-kit/Tip";
+import { PRIMARY_BUTTON } from "@/components/ui-kit/buttons";
+import { Described } from "@/components/ui-kit/Tip";
 import { t } from "@/i18n";
 import { ICON } from "@/lib/controlClasses";
 import { focusMainHeading } from "@/lib/focus";
@@ -16,6 +16,8 @@ import { cn } from "@/lib/utils";
 import { DetailFrame, SectionSkeletons } from "../../contacts/detail/DetailFrame";
 import { contactHref } from "../../contacts/detail/points/contactHref";
 import type { Client } from "../../contacts/keys";
+import { NewMatterButton } from "../../matters/client/NewMatterButton";
+import { useClientMatter } from "../../matters/client/useClientMatter";
 import { BillingDialog } from "../dialogs/BillingDialog";
 import { toastConverted, toastRefused } from "../dialogs/outcome";
 import { KIND } from "../kind";
@@ -64,18 +66,21 @@ function ClientDetail({ id, tab }: { id: string; tab: ClientTabId }) {
     return tab === OVERVIEW.id && <SectionSkeletons sections={SKELETON} />;
   };
   const conversion = useConversion(query.data);
+  const matter = useClientMatter(query.data);
   return (
     <>
       <DetailFrame
         kind={stage}
         id={id}
         query={query}
+        // On « Dossiers », `⌘N` is a matter of this client.
+        onNew={tab === "dossiers" ? () => matter.open() : undefined}
         nameOf={nameOf}
         headerOf={(record) => <Header record={record} />}
         actions={
           <>
             {conversion.button}
-            <NewMatter />
+            {query.data && <NewMatterButton record={query.data} />}
           </>
         }
         deleteTextOf={(record) => `clients.delete.text.${record.contact.kind}`}
@@ -154,28 +159,6 @@ function Header({ record }: { record: Client }) {
         </div>
       )}
     </>
-  );
-}
-
-/** Says `text` over the button and to a screen reader. The child has `aria-describedby={id}`. */
-function Described({ id, text, children }: { id: string; text: string; children: ReactElement }) {
-  return (
-    <>
-      <Tip text={text}>{children}</Tip>
-      <Hidden id={id} text={text} />
-    </>
-  );
-}
-
-/** « Nouveau dossier » comes with the matters. */
-function NewMatter() {
-  const id = useId();
-  return (
-    <Described id={id} text={t("page.placeholder.title")}>
-      <Button variant="outline" className={SECONDARY_BUTTON} aria-disabled="true" aria-describedby={id}>
-        {t("empty.dossiers.action")}
-      </Button>
-    </Described>
   );
 }
 

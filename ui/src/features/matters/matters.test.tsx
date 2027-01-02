@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createInvalidator } from "@/lib/query/entityEvents";
-import { wrapperOf } from "@/test/contacts";
+import { role, wrapperOf } from "@/test/contacts";
 import { areaTag, FakeMatters, matter, party } from "@/test/matters";
 import { teardownTauriMocks } from "@/test/tauri";
 import { archiveClient, restoreClient } from "../clients/writes";
@@ -185,6 +185,9 @@ describe("writes", () => {
       const storage = { kind: "storage" } as const;
       expect(await explainCreateMissing(client, input, storage)).toBe(storage);
       expect(await explainCreateMissing(client, { client_id: "k1", title: "T" }, GONE)).toBe(GONE);
+      // The status is still there: something else is missing.
+      server.refs.matter_status = [role("open", "Ouvert")];
+      expect(await explainCreateMissing(client, input, GONE)).toBe(GONE);
       server.fail("client_get");
       expect(await explainCreateMissing(client, input, GONE)).toMatchObject({ error: storage });
     });

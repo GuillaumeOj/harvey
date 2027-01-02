@@ -67,7 +67,7 @@ describe("the frame", () => {
       "Rôles dans les dossiers",
       "Notes",
     ]);
-    expect(screen.getByText("Les rôles dans les dossiers apparaîtront ici.")).toBeInTheDocument();
+    expect(screen.getByText("Aucun rôle dans un dossier.")).toBeInTheDocument();
     expect(document.title).toBe("Personnes · Harvey");
     expect(within(screen.getByRole("main")).getByRole("link", { name: "Personnes" })).toBeInTheDocument();
     expect(await editor()).toHaveTextContent("Première note");
@@ -86,7 +86,7 @@ describe("the frame", () => {
     });
     await changed("company", "c1");
     expect(await header.findByText("SARL · Nantes")).toBeInTheDocument();
-    expect(screen.queryByText("Rôles dans les dossiers")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Rôles dans les dossiers" })).toBeInTheDocument();
   });
 
   it("keeps the focus on the same heading from loading to loaded", async () => {

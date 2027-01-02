@@ -47,7 +47,23 @@ export class FakeMattersApp extends FakeApp {
   }
 
   protected override route(cmd: string, args: never): unknown {
+    if (cmd === "client_archive" || cmd === "client_restore") return this.cascade(cmd, args, super.route(cmd, args));
     return cmd.startsWith("matter_") ? this.matters.handle(cmd, args) : super.route(cmd, args);
+  }
+
+  /** What the client's command does to its matters, once the client itself is written. */
+  private async cascade(cmd: string, args: never, written: unknown): Promise<unknown> {
+    const answer = await written;
+    const { id, archiveOpenMatters, matterIds } = args as {
+      id: string;
+      archiveOpenMatters?: boolean;
+      matterIds?: string[];
+    };
+    if (cmd === "client_restore") {
+      this.matters.restoreAll(matterIds ?? []);
+      return answer;
+    }
+    return { ...(answer as object), matter_ids: archiveOpenMatters ? this.matters.archiveOpen(id) : [] };
   }
 }
 

@@ -619,8 +619,8 @@ A worked example lives in `crates/harvey-core/tests/fixtures/balances.md` and is
 | --- | --- |
 | Tableau de bord | Cards of FR-120. |
 | Clients / Prospects | Table (name, person/company, status, practice area, last activity), filters, "+ Nouveau". Prospects also as **kanban by status** (dropping on a `converted` column converts; on `lost` asks for a reason). |
-| Client detail | Header (name, status, contact points, quick actions). Tabs: Aperçu, Dossiers, Notes, Agenda, Fichiers, Facturation, Liens. |
-| Person / Company detail | Identity, contact points, affiliations, roles in matters, client record if any. |
+| Client detail | Header (name, status, contact points, quick actions). Tabs: Aperçu, Dossiers, Notes, Agenda, Fichiers, Facturation, Liens. Dossiers: the open matters, then the closed ones, archived ones on demand; « Nouveau dossier » there and `⌘N` choose the client. Archiving a client with open matters asks whether to archive them too (FR-08). |
+| Person / Company detail | Identity, contact points, affiliations, roles in matters (one line per party, linking to the matter), client record if any. |
 | Matter detail | Header: reference, title, client, status, area, opening and closing date, timer, pin; title, status, area and opening date are edited in place. Menu: change the reference, archive or restore (no hard delete). Tabs, each shown once its feature ships: Résumé, Parties, Notes, Agenda, Fichiers, Temps, Facturation (agreement versions, advances, invoices, balance). |
 | Temps | Week view with daily totals, list, filters, Non facturé, À affecter, "Facturer la sélection". |
 | Facturation | Invoices (status, due, overdue), advance invoices, credit notes, payments, aged balance. Invoice editor with VAT breakdown and mention preview. |
