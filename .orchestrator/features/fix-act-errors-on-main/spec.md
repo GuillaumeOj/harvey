@@ -43,6 +43,7 @@ passing. The trial was reverted. « Probably » marks a cause read from the warn
    is therefore red until the last task is merged; `main` never is.
 4. **Product code does not change.** If a warning turns out to be a real defect of a component, the task reports it and
    the lead decides.
+   One exception, approved by the user on 2027-01-02: the date picker opened by « Choisir une date… » (task 4).
 5. **No test is removed, skipped or weakened** to make a warning go away.
 
 ## Accepted risk
@@ -68,6 +69,7 @@ jsdom's « Not implemented » (`scrollTo`, canvas). Both are frequent and could 
 | 1 | front | The guard with its own test, `cleanup()` first in the shared helpers of `ui/src/test/`, a short « `act` warnings » note in `ui/README.md` | – |
 | 2 | front | The tests of `ui/src/features/**`, `ui/src/app/**`, `ui/src/lib/**`, `ui/src/startup/**` | 1 |
 | 3 | back | The tests of `ui/src/components/**`, `ui/src/settings/**`, `ui/src/i18n/**`, `ui/src/styles/**`, `ui/spike/**`, `ui/playground/**`, `ui/e2e-pages/**`, `ui/scripts/**`, `ui/tests/**` | 1 |
+| 4 | back | The date picker of the `@` menu sometimes closes by itself before a day is picked (`MentionMenu.tsx`, `DatePicker.tsx`), which makes its test in `mentions/menu.test.tsx` flaky: 21 failures in 121 runs before this feature | 3 |
 
 Tasks 2 and 3 run in parallel and share no file. A change that one of them needs in `ui/src/test/` goes through the lead.
 
