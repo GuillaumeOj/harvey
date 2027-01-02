@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use common::contacts::{
     Fixture, NO_CLIENT, NO_VALUE, STALE, conflict, invalid, mention_doc, text_doc, with,
 };
-use common::{T0, second_process};
+use common::{T0, instant, second_process};
 use harvey_core::contacts::{
     Client, ClientArchiveOptions, ClientStage, ContactKind, ContactService,
 };
@@ -24,7 +24,7 @@ use harvey_core::richtext::{
     DELETED_MENTION_LABEL, MentionEntity, MentionRegistry, MentionResolver, MentionTarget,
     Resolution,
 };
-use harvey_core::{Actor, CoreError, Id, UtcInstant, WriteTx};
+use harvey_core::{Actor, CoreError, Id, WriteTx};
 use serde_json::{Value, json};
 
 const NO_MATTER: CoreError = CoreError::NotFound { entity: "matter" };
@@ -32,10 +32,6 @@ const TAKEN: CoreError = conflict("matter.reference_taken");
 const CASCADE: ClientArchiveOptions = ClientArchiveOptions {
     archive_open_matters: true,
 };
-
-fn instant(text: &str) -> UtcInstant {
-    text.parse().unwrap()
-}
 
 impl Fixture {
     fn matters(&self) -> MatterService {
@@ -514,17 +510,8 @@ async fn an_update_changes_each_field_and_writes_once() {
         assert_eq!(log.len(), writes + 1, "{fields}");
         let last = log.last().unwrap();
         assert_eq!(last.what, "matter update");
-        let (before, after) = (last.before.as_ref(), last.after.as_ref().unwrap());
-        let mut changed: Vec<&str> = after
-            .as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .filter(|key| !matches!(*key, "id" | "updated_at"))
-            .collect();
-        changed.sort_unstable();
-        assert_eq!(changed, columns, "{fields}");
-        assert!(before.is_some());
+        assert_eq!(last.changed(), columns, "{fields}");
+        assert!(last.before.is_some());
         assert!(f.matters().get(matter.id).await.unwrap() == next);
         matter = next;
     }

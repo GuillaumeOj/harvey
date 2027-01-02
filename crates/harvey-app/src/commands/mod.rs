@@ -20,6 +20,7 @@ mod matter;
 mod matter_party;
 mod mention;
 mod names;
+mod note;
 mod numbering;
 mod onboarding;
 mod person;
@@ -146,6 +147,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 matter_party::matter_party_add,
                 matter_party::matter_party_update,
                 matter_party::matter_party_remove,
+                note::note_list,
+                note::note_get,
+                note::note_create,
+                note::note_update,
+                note::note_delete,
                 contact::contact_find_duplicates,
                 numbering::numbering_get,
                 numbering::numbering_update,
@@ -451,6 +457,30 @@ mod tests {
             "export type ContactKind = ",
             "export type BillingAddress = ",
             "export type RefTag = ",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_note_commands_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "noteList: (filter: NoteListFilter",
+            "noteGet: (id: string",
+            "noteCreate: (input: NoteCreate",
+            "noteUpdate: (id: string, patch: NotePatch",
+            "noteDelete: (id: string",
+            "export type Note = ",
+            "export type NoteCreate = ",
+            "export type NotePatch = ",
+            "export type NoteListFilter = ",
+            "export type NoteCursor = ",
+            "export type NotePage = ",
+            "export type NoteRow = ",
+            "export type NoteTypeTag = ",
+            "export type NoteClient = ",
+            "export type NoteMatter = ",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

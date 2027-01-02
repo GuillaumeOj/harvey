@@ -14,6 +14,10 @@ use harvey_db::{DataDir, Db, DbConfig, MIGRATIONS, Migration, OpenRole};
 
 pub const T0: UtcInstant = UtcInstant::from_millisecond_unchecked(1_780_000_000_000);
 
+pub fn instant(text: &str) -> UtcInstant {
+    text.parse().unwrap()
+}
+
 /// The referencing-column template, applied to `ref_holder.area_id` → `practice_area`.
 pub const HOLDER_SQL: &str = "
 CREATE TABLE ref_holder (
