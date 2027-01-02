@@ -121,6 +121,14 @@ describe("setup-lfs.sh", () => {
     expect(filterKeys("--local")).toBe("");
   });
 
+  test("refuses --worktree when git would write the shared config", () => {
+    const result = setup(repo, ["--worktree"]);
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("extensions.worktreeConfig true");
+    expect(filterKeys("--local")).toBe("");
+  });
+
   test("with --worktree, configures the current worktree only", () => {
     git("add", "scripts");
     git("commit", "--quiet", "-m", "script");
