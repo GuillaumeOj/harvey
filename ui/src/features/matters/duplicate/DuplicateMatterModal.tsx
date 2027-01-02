@@ -73,6 +73,9 @@ export function DuplicateMatterModal({ matter, onClose }: { matter: Matter; onCl
   const reference = useReference({ client, areaId, draft, focus: (name) => form.setFocus(name) });
 
   const [searchText, setSearchText] = useState("");
+  // The search takes the focus once it replaces a client, not as the modal opens: « Intitulé » has it then.
+  const [hadClient, setHadClient] = useState(client !== null);
+  if (client !== null && !hadClient) setHadClient(true);
   // Once chosen, the search is gone with the focus.
   const chosenId = client?.id;
   const previousId = useRef(chosenId);
@@ -145,7 +148,10 @@ export function DuplicateMatterModal({ matter, onClose }: { matter: Matter; onCl
     });
     const other = otherReference(values.reference, shown, created.reference);
     toast.success(
-      other === null ? t("matters.duplicated") : t("matters.duplicated.other_reference", { reference: other }),
+      other === null
+        ? t("matters.duplicated")
+        : // A narrow toast must not wrap inside the reference: a word joiner on each side of its hyphens.
+          t("matters.duplicated.other_reference", { reference: other.replaceAll("-", "\u2060-\u2060") }),
     );
     // Once the modal has closed: the shell focuses the new page's heading.
     return () => {
@@ -182,6 +188,7 @@ export function DuplicateMatterModal({ matter, onClose }: { matter: Matter; onCl
         client={client}
         text={searchText}
         onTextChange={setSearchText}
+        autoFocus={hadClient}
         notes={
           clientNote
             ? {

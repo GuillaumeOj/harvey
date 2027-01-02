@@ -58,6 +58,7 @@ export function ClientField({
   text,
   onTextChange,
   notes,
+  autoFocus,
 }: {
   client: ClientChoice | null;
   /** The typed text: kept while a client is chosen. */
@@ -65,6 +66,8 @@ export function ClientField({
   onTextChange: (text: string) => void;
   /** Lines under the search, gone once a client is chosen. */
   notes?: FieldBase["notes"];
+  /** `false`: the search appears without a move of the focus. */
+  autoFocus?: boolean;
 }) {
   const { setValue, clearErrors } = useFormContext<ClientValues>();
   const choose = (next: ClientChoice | null) => {
@@ -78,6 +81,7 @@ export function ClientField({
       label={t("clients.stage.client")}
       help={t("matters.new.client_fixed")}
       notes={notes}
+      autoFocus={autoFocus}
       placeholder={t("matters.new.client_placeholder")}
       text={text}
       onTextChange={onTextChange}

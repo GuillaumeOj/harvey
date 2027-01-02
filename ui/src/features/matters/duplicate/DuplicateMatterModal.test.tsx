@@ -169,6 +169,19 @@ describe("the prefill", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/clients/k-a"));
   });
 
+  it("keeps the focus on the selected title with no client, and gives it to the search on « Changer »", async () => {
+    source({ client: { ...SOURCE_CLIENT, archived_at: "2026-01-01T00:00:00.000Z" } });
+    const { user } = await open();
+    await waitFor(() => expect(title()).toHaveFocus());
+    expect([title().selectionStart, title().selectionEnd]).toEqual([0, "Divorce Aubry (copie)".length]);
+    await user.keyboard("Bail");
+    expect(title()).toHaveValue("Bail");
+    await user.type(clientSearch(), "belv");
+    await user.click(await screen.findByRole("option", { name: /Société Belvédère/ }));
+    await user.click(button("Changer"));
+    expect(clientSearch()).toHaveFocus();
+  });
+
   it("requires a client, and drops the line once one is chosen", async () => {
     source({ client: { ...SOURCE_CLIENT, archived_at: "2026-01-01T00:00:00.000Z" } });
     const { user } = await open();
@@ -277,7 +290,7 @@ describe("the duplication", () => {
     const { user } = await open();
     await within(dialog()).findByText("2026-0001");
     await user.click(button("Dupliquer"));
-    await waitFor(() => expect(toasts()).toContain("Dossier dupliqué avec la référence 2026-0002."));
+    await waitFor(() => expect(toasts()).toContain("Dossier dupliqué avec la référence 2026\u2060-\u20600002."));
   });
 
   it("follows the client and the area in its preview", async () => {
