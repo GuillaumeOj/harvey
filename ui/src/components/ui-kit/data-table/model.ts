@@ -55,6 +55,7 @@ function rowMatchesFilter<T>(row: T, def: FilterDef<T>, value: FilterValue): boo
   switch (def.kind) {
     case "select":
     case "multi_select":
+    case "record":
       return !Array.isArray(value) || value.length === 0 || (def.match as (r: T, v: string[]) => boolean)(row, value);
     case "boolean":
       return typeof value !== "boolean" || (def.match as (r: T, v: boolean) => boolean)(row, value);

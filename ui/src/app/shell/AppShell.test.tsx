@@ -126,8 +126,6 @@ describe("AppShell", () => {
   });
 
   it.each([
-    ["/dossiers", "Dossiers"],
-    ["/dossiers/2026-0042", "Dossiers"],
     ["/temps", "Temps"],
     ["/facturation", "Facturation"],
     ["/agenda", "Agenda"],

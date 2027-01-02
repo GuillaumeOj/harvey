@@ -13,8 +13,10 @@ import { addDays, dateParts, formatDate, type LocalDate, localDateOf, todayLocal
 import { parseLocalDate } from "@/lib/parse";
 import { cn } from "@/lib/utils";
 import { SECONDARY_BUTTON, TEXT_BUTTON } from "../buttons";
+import { Combobox } from "../Combobox";
 import { StatusDot } from "../StatusDot";
 import { isFilterActive, isRangeInverted } from "./model";
+import { SEARCH_MAX_LENGTH } from "./TableToolbar";
 import type { DateRangeValue, FilterDef, FilterValue } from "./types";
 
 type Filters = Record<string, FilterValue>;
@@ -51,7 +53,12 @@ function chipText<T>(def: FilterDef<T>, value: FilterValue): { short: string; fu
     return { short: text, full: text };
   }
   if (Array.isArray(value)) {
-    const options = def.kind === "select" || def.kind === "multi_select" ? def.options : [];
+    const options =
+      def.kind === "select" || def.kind === "multi_select"
+        ? def.options
+        : def.kind === "record" && def.selected
+          ? [def.selected]
+          : [];
     const names = value.map((v) => options.find((o) => o.value === v)?.label ?? v);
     const more = names.length > 2 ? ` ${t("table.filter.chip.more", { count: names.length - 2 })}` : "";
     return {
@@ -189,6 +196,31 @@ function ChoiceSection<T>({
           </OptionRow>
         ))}
       </RadioGroup>
+    </FilterSection>
+  );
+}
+
+function RecordSection<T>({
+  def,
+  value,
+  onChange,
+}: {
+  def: Extract<FilterDef<T>, { kind: "record" }>;
+  value: FilterValue | undefined;
+  onChange: (value: FilterValue | undefined) => void;
+}) {
+  const label = t(def.label);
+  return (
+    <FilterSection id={def.id} legend={label} set={isFilterActive(value)} onClear={() => onChange(undefined)}>
+      <Combobox
+        mode="choice"
+        aria-label={label}
+        maxLength={SEARCH_MAX_LENGTH}
+        placeholder={t(def.placeholder)}
+        value={isFilterActive(value) ? def.selected : null}
+        search={def.search}
+        onChange={(option) => onChange([option.value])}
+      />
     </FilterSection>
   );
 }
@@ -367,7 +399,9 @@ export function FilterPopover<T>({
         ref={contentRef}
         role="dialog"
         aria-labelledby={titleId}
-        className="flex max-h-96 w-(--kit-filtres-largeur) flex-col px-4"
+        // As tall as its filters, up to the room left in the window.
+        collisionPadding={8}
+        className="flex max-h-(--radix-popover-content-available-height) w-(--kit-filtres-largeur) flex-col px-4"
         onOpenAutoFocus={(event) => {
           if (focusSection === null) return;
           const section = contentRef.current?.querySelector<HTMLElement>(`[data-filter-section="${focusSection}"]`);
@@ -395,13 +429,12 @@ export function FilterPopover<T>({
           </button>
         </div>
         <div className="-mx-4 min-h-0 overflow-y-auto px-4">
-          {filters.map((def) =>
-            def.kind === "date_range" ? (
-              <DateRangeSection key={def.id} def={def} value={values[def.id]} onChange={(v) => onChange(def.id, v)} />
-            ) : (
-              <ChoiceSection key={def.id} def={def} value={values[def.id]} onChange={(v) => onChange(def.id, v)} />
-            ),
-          )}
+          {filters.map((def) => {
+            const props = { value: values[def.id], onChange: (v: FilterValue | undefined) => onChange(def.id, v) };
+            if (def.kind === "date_range") return <DateRangeSection key={def.id} def={def} {...props} />;
+            if (def.kind === "record") return <RecordSection key={def.id} def={def} {...props} />;
+            return <ChoiceSection key={def.id} def={def} {...props} />;
+          })}
         </div>
       </PopoverContent>
     </Popover>

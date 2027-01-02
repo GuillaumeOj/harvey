@@ -26,12 +26,27 @@ describe("the matter mention source", () => {
     expect(await provider.search("divorce", ["matter"], { ...options, includeArchived: false })).toEqual([
       { ...live, archived: false },
     ]);
-    expect(server.of("matter_list")[0]?.filter).toMatchObject({ sort: "reference", direction: "desc", limit: 5 });
+    expect(server.of("matter_list")[0]?.filter).toMatchObject({ sort: "opened_date", direction: "desc", limit: 5 });
     const all = await provider.search("divorce", ["matter"], { ...options, includeArchived: true });
     expect(all.map(({ id, archived }) => [id, archived])).toEqual([
       ["m1", false],
       ["old", true],
     ]);
+  });
+});
+
+describe("the matters offered within the limit", () => {
+  it("are the latest opened, whatever their references compare to as text", async () => {
+    // As text, « 2026-10000 » comes before « 2026-9998 » and « 2026-9999 ».
+    server.add(
+      matter({ id: "a", title: "Bail", reference: "2026-9998", opened_date: "2026-10-01" }),
+      matter({ id: "b", title: "Bail", reference: "2026-9999", opened_date: "2026-11-01" }),
+      matter({ id: "newest", title: "Bail", reference: "2026-10000", opened_date: "2026-12-01" }),
+    );
+    const { matterMentionSource } = await import("./mentions");
+    const options = { limit: 2, includeArchived: false, signal: new AbortController().signal };
+    const found = await matterMentionSource.search("bail", options);
+    expect(found.map(({ id }) => id)).toEqual(["newest", "b"]);
   });
 });
 

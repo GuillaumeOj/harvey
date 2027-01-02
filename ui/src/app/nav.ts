@@ -2,7 +2,6 @@ import {
   Building2,
   Calendar,
   Clock,
-  FolderOpen,
   LayoutDashboard,
   type LucideIcon,
   ReceiptEuro,
@@ -10,6 +9,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
+import { MatterIcon } from "@/components/icons/matter";
 import type { MessageKey } from "@/i18n";
 
 /** The nine sidebar sections in sidebar order (`⌘1…⌘9` follow it). */
@@ -53,7 +53,7 @@ const ICONS: Record<NavId, LucideIcon> = {
   dashboard: LayoutDashboard,
   clients: Users,
   prospects: UserPlus,
-  dossiers: FolderOpen,
+  dossiers: MatterIcon,
   personnes: User,
   societes: Building2,
   temps: Clock,

@@ -5,15 +5,13 @@ import { appErrorOf } from "@/lib/errors";
 import { todayLocalDate } from "@/lib/format";
 import { compactIdentifier } from "@/lib/identifiers";
 import { IpcError } from "@/lib/ipc";
+import type { ContactChoice } from "../../contacts/ContactPicker";
 import { billingAddressOf, type ContactPointInput } from "../../contacts/contactPoints";
 import { type CompanyValues, companyInput, companySchema, EMPTY_COMPANY } from "../../contacts/create/NewCompanyModal";
 import { EMPTY_PERSON, type PersonValues, personInput, personSchema } from "../../contacts/create/NewPersonModal";
 import { onFormField } from "../../contacts/create/submit";
 import { FRANCE } from "../../contacts/detail/points/countries";
-import type { Company, ContactEntity, Person } from "../../contacts/keys";
-
-/** A contact as the search or the page that opens the modal gives it. */
-export type ContactChoice = { kind: ContactEntity; id: string; name: string };
+import type { Company, Person } from "../../contacts/keys";
 
 const base = z.object({
   /** Where the contact comes from: searched, chosen, or created with the record. */

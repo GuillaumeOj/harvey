@@ -94,6 +94,10 @@ export function clientRow(record: Client = clientRecord(), fields: Partial<Clien
   } satisfies ClientRow_Serialize;
 }
 
+/** No value asked for keeps everything: the fakes' rule for a multiple choice filter. */
+export const among = (asked: readonly string[] | undefined, value: string | null | undefined) =>
+  !asked?.length || (value != null && asked.includes(value));
+
 export class FakeClients extends FakeBackend {
   records = new Map<string, Client>();
   /** What the list row of a record has beyond it: its `list_name`, its `last_activity`. */
@@ -199,10 +203,8 @@ export class FakeClients extends FakeBackend {
       status_ids?: string[];
       expected_area_ids?: string[];
     };
-    const among = (ids: string[] | undefined, id: string | undefined) =>
-      !ids?.length || (id !== undefined && ids.includes(id));
     const matches = [...this.records.values()]
-      .filter((r) => r.stage === stage && (archived === "include" || r.archived_at === null))
+      .filter((r) => (!stage || r.stage === stage) && (archived === "include" || r.archived_at === null))
       .map((r) => clientRow(r, this.rows.get(r.id)))
       .filter(
         (row) =>

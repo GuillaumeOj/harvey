@@ -12,7 +12,7 @@ import type {
   RefValue_Serialize,
 } from "@/bindings";
 import { type Client, detailKey, type Matter } from "@/features/contacts/keys";
-import { clientRecord } from "./clients";
+import { among, clientRecord } from "./clients";
 import { role } from "./contacts";
 import { type Args, FakeBackend } from "./fakeBackend";
 
@@ -176,8 +176,17 @@ export class FakeMatters extends FakeBackend {
       (r) =>
         `${r.reference} ${r.title}`.toLowerCase().includes(query) &&
         (!filter.client_id || r.client.id === filter.client_id) &&
+        among(filter.semantics, r.status.semantic) &&
+        among(filter.status_ids, r.status.id) &&
+        among(filter.practice_area_ids, r.practice_area?.id) &&
         (filter.archived === "include" || (r.archived_at !== null) === (filter.archived === "only")),
     );
+    // The two sorts the server is asked for with a limit; as text, like the server.
+    const { sort, direction } = filter;
+    if (sort === "reference" || sort === "opened_date") {
+      const sign = direction === "desc" ? -1 : 1;
+      found.sort((a, b) => (a[sort] < b[sort] ? -sign : a[sort] > b[sort] ? sign : 0));
+    }
     const offset = filter.offset ?? 0;
     return { rows: found.slice(offset, offset + (filter.limit ?? 100)).map(matterRow), total: found.length };
   }

@@ -3,7 +3,7 @@ import { UserPlus, Users } from "lucide-react";
 import { createElement } from "react";
 import type { ClientStage } from "@/bindings";
 import { openQuickCreate, registerQuickCreateModal } from "@/components/ui-kit/quick-create/host";
-import type { ContactChoice } from "./clientForm";
+import type { ContactChoice } from "../../contacts/ContactPicker";
 import { NewClientModal } from "./NewClientModal";
 
 const MODALS = [

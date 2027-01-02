@@ -4,7 +4,7 @@ import { useLiveRegion } from "@/components/editor/live-region";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { t, tn } from "@/i18n";
-import { ICON } from "@/lib/controlClasses";
+import { ARCHIVED_PILL, ICON } from "@/lib/controlClasses";
 import { assignRef, cn } from "@/lib/utils";
 import { fold } from "./data-table/model";
 
@@ -21,6 +21,8 @@ export interface ComboboxOption {
   icon?: LucideIcon;
   /** What a screen reader hears after the label, in place of the icon (« personne »). */
   kind?: string;
+  /** A small pill after the label (« Archivé »), which also mutes the option. */
+  pill?: string;
   /** The heading it is listed under. The options of a group follow each other. */
   group?: string;
 }
@@ -314,7 +316,8 @@ export function Combobox(props: ComboboxProps) {
         )}
       >
         {Icon && <Icon className={cn(ICON, !active && "text-muted-foreground")} aria-hidden="true" />}
-        <span className="truncate">{option.label}</span>
+        <span className={cn("truncate", option.pill && !active && "text-muted-foreground")}>{option.label}</span>
+        {option.pill && <span className={ARCHIVED_PILL}>{option.pill}</span>}
         {option.kind && <span className="sr-only">, {option.kind}</span>}
         {option.detail && <span className={cn("truncate", !active && "text-muted-foreground")}>{option.detail}</span>}
         {current && <Check className={cn(ICON, "ml-auto", !active && "text-primary")} aria-hidden="true" />}

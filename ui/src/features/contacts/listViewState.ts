@@ -6,10 +6,23 @@ import { useCallback, useSyncExternalStore } from "react";
 import type { TableQuery } from "@/components/ui-kit/data-table/types";
 import { onDatabaseReplaced } from "@/lib/databaseReplaced";
 
-export type ListView = "contacts.persons" | "contacts.companies" | "clients.clients" | "clients.prospects";
+export type ListView =
+  | "contacts.persons"
+  | "contacts.companies"
+  | "clients.clients"
+  | "clients.prospects"
+  | "matters.matters";
 export type ListViewState = Pick<TableQuery, "search" | "filters" | "showArchived"> & {
   /** The history entry whose link last set the filters: going back to it finds what the user changed since. */
   link?: string;
+};
+
+export const NO_IDS: string[] = [];
+
+/** The values chosen in a multiple choice filter; the same empty array while there are none. */
+export const chosenIds = (view: ListViewState, filter: string): string[] => {
+  const value = view.filters[filter];
+  return Array.isArray(value) ? value : NO_IDS;
 };
 
 const INITIAL: ListViewState = { search: "", filters: {}, showArchived: false };

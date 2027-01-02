@@ -54,6 +54,19 @@ export function useFieldError(name: string): string | undefined {
   return typeof message === "string" && message !== "" ? resolveFormMessage(message) : undefined;
 }
 
+/** The error line of a field, also for what is wired by hand beside a `Field`. */
+export function ErrorLine({ id, error, alert = false }: { id: string; error: string; alert?: boolean }) {
+  return (
+    <p id={id} role={alert ? "alert" : undefined} className="flex items-start gap-1 corps text-destructive">
+      <CircleAlert className="mt-0.5 size-[0.875rem] shrink-0" aria-hidden="true" />
+      <span>
+        <span className="sr-only">{t("form.error_prefix")} </span>
+        {error}
+      </span>
+    </p>
+  );
+}
+
 export interface FieldProps extends FieldBase {
   /** `group`: a `fieldset` with a `legend` (radio groups). `inline`: the control, then the label on its right (switch). */
   layout?: "stacked" | "group" | "inline";
@@ -110,15 +123,7 @@ export function Field({
       {counter !== undefined && <span className="tabular-nums">{counter}</span>}
     </div>
   );
-  const errorRow = error && (
-    <p id={errorId} role={alertError ? "alert" : undefined} className="flex items-start gap-1 corps text-destructive">
-      <CircleAlert className="mt-0.5 size-[0.875rem] shrink-0" aria-hidden="true" />
-      <span>
-        <span className="sr-only">{t("form.error_prefix")} </span>
-        {error}
-      </span>
-    </p>
-  );
+  const errorRow = error && <ErrorLine id={errorId} error={error} alert={alertError} />;
 
   return (
     <FieldContext.Provider value={{ id, invalid: error !== undefined, required, disabled, readOnly, describedBy }}>

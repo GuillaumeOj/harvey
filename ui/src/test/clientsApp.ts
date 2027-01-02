@@ -46,14 +46,18 @@ export class FakeApp {
         ? { id, label: value.label, color: value.color, semantic: value.semantic, active: value.active }
         : tag(id);
     };
-    // Last: it takes the place of the two mocks above.
-    mockIPC(
-      (cmd, args) => {
-        if (cmd === "dashboard_get") return this.dashboard();
-        return (/^(client|prospect)_/.test(cmd) ? this.clients : this.contacts).handle(cmd, (args ?? {}) as never);
-      },
-      { shouldMockEvents: true },
-    );
+    this.listen();
+  }
+
+  /** Each fake mocks the IPC when it is built: called last, this takes the place of theirs. */
+  protected listen(): void {
+    mockIPC((cmd, args) => this.route(cmd, (args ?? {}) as never), { shouldMockEvents: true });
+  }
+
+  /** The fake that answers `cmd`. */
+  protected route(cmd: string, args: never): unknown {
+    if (cmd === "dashboard_get") return this.dashboard();
+    return (/^(client|prospect)_/.test(cmd) ? this.clients : this.contacts).handle(cmd, args);
   }
 }
 

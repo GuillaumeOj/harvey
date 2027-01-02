@@ -26,7 +26,7 @@ import { DiscardDialog } from "../DiscardDialog";
 import { FormBanner } from "../FormBanner";
 import { Form } from "../form/Form";
 import { mapAppErrorToForm } from "../form/mapAppErrorToForm";
-import { QuickCreateReturnTo } from "./host";
+import { openQuickCreate, QuickCreateReturnTo } from "./host";
 
 /** Thrown by `onSubmit` for a failure its own fields already show: no banner. */
 export class ShownError extends Error {}
@@ -80,6 +80,13 @@ export function useQuickCreateClose(): RequestClose {
   const requestClose = useContext(RequestCloseContext);
   if (!requestClose) throw new Error("useQuickCreateClose must be used inside a QuickCreateModal");
   return requestClose;
+}
+
+/** For the content of a `QuickCreateModal`: another one in its place, which returns the focus to the same control. */
+export function useReplaceQuickCreate() {
+  const requestClose = useQuickCreateClose();
+  const returnTo = useContext(QuickCreateReturnTo);
+  return (id: Parameters<typeof openQuickCreate>[0]) => requestClose(() => openQuickCreate(id, returnTo ?? undefined));
 }
 
 function isMultiline(target: EventTarget | null): boolean {
