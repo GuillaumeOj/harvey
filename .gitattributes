@@ -1,0 +1,2 @@
+# Design images are stored with Git LFS (docs/dev-setup.md).
+.orchestrator/**/*.png filter=lfs diff=lfs merge=lfs -text
