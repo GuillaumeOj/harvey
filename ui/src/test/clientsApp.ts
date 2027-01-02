@@ -5,7 +5,6 @@ import { registerClientModals } from "@/features/clients/create/register";
 import { FakeClients, STATUSES, status, tag } from "./clients";
 import { FakeContacts, role } from "./contacts";
 import { setUpContactsApp } from "./contactsApp";
-import { unmount } from "./tauri";
 
 export const refValue = (
   list: RefList,
@@ -62,9 +61,9 @@ export class FakeApp {
 export function setUpClientsApp(): () => Promise<void> {
   const tearDown = setUpContactsApp();
   const unregister = registerClientModals();
-  return () => {
-    unmount();
+  return async () => {
+    // First: it unmounts the page.
+    await tearDown();
     unregister();
-    return tearDown();
   };
 }
