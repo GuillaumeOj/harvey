@@ -68,6 +68,7 @@ export const DEFAULT_ANSWERS = {
     filevault: "active",
   }),
   settings_window_open: nothing,
+  link_open: nothing,
   login_item_status: (): LoginItemStatus => "not_registered",
   /** No `harvey://` link is waiting. */
   navigation_take: nothing,

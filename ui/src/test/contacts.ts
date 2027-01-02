@@ -168,7 +168,7 @@ export class FakeContacts extends FakeBackend {
       return (await modelRebase(base ?? null, unconfirmed ?? null, local ?? null, latest ?? null)).data;
     }
     if (cmd === "rich_text_to_markdown") return (await modelMarkdown(args.document as Doc)).data;
-    if (["link_open", "app_quit_ready"].includes(cmd)) return null;
+    if (cmd === "app_quit_ready") return null;
     if (cmd.startsWith("affiliation_")) return this.affiliation(cmd, args);
     const [entity, action] = cmd.split("_") as [Entity, string];
     // Not a contact's command: what the app calls whatever the page, else `undefined`, which the console guard names when
