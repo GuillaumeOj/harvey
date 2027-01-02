@@ -1,7 +1,7 @@
 // « Fiche client » on the pages of a person and a company, in the whole app.
 import { act, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClientLink_Serialize } from "@/bindings";
 import { events } from "@/lib/ipc";
 import { tag } from "@/test/clients";
@@ -11,9 +11,6 @@ import { renderContactsApp } from "@/test/contactsApp";
 
 let app: FakeApp;
 let tearDown: () => Promise<void>;
-
-// The record pages load the editor on demand.
-beforeAll(() => import("../contacts/detail/NotesSection"), 30_000);
 
 beforeEach(() => {
   app = new FakeApp();

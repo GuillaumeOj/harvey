@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/bindings";
 import { flushAll, installFlushListeners, sessionCount } from "@/components/editor/autosave/registry";
 import type { EditorDocument } from "@/components/editor/schema";
@@ -13,9 +13,6 @@ let tearDown: () => Promise<void>;
 let uninstall: (() => void) | undefined;
 
 const IDENTITY = "contacts.person_identity_fields_enabled";
-
-// The page loads the editor on demand: a loaded machine may need many seconds for the first import.
-beforeAll(() => import("./NotesSection"), 30_000);
 
 beforeEach(() => {
   server = new FakeContacts();

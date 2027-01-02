@@ -1,6 +1,6 @@
 // A restore (#66) under the contact pages: what they keep outside the query cache must not reach the restored database.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/bindings";
 import { flushAll, installFlushListeners } from "@/components/editor/autosave/registry";
 import { getToasts, runAction } from "@/components/ui-kit/toast/store";
@@ -19,9 +19,6 @@ let server: FakeContacts;
 let tearDown: () => Promise<void>;
 let uninstall: () => void;
 
-// The page loads the editor on demand: a loaded machine may need more than a second for the first import.
-beforeAll(() => import("./detail/NotesSection"));
-
 beforeEach(() => {
   server = new FakeContacts();
   server.persons.set("p1", person({ first_name: "Hélène", last_name: "Aubry", profession: "Gérante" }));
@@ -38,7 +35,8 @@ afterEach(async () => {
 /** The app on the person's page, after what `first` does there; then fake timers. */
 async function open(first?: (user: User) => Promise<void>) {
   const app = await renderContactsApp("/personnes/p1", { withRestore: true });
-  await screen.findByRole("textbox", { name: "Notes" });
+  // The first editor of the file takes seconds to mount on a loaded machine.
+  await screen.findByRole("textbox", { name: "Notes" }, { timeout: 10_000 });
   await first?.(app.user);
   vi.useFakeTimers();
   await tick(0);
