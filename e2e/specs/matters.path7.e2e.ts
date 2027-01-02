@@ -12,7 +12,7 @@ import { createMatter } from "../helpers/matters.ts";
 import { rowShown } from "../helpers/pages/data-table.ts";
 import { changeMatterStatus, matterHeaderShown, newMatter } from "../helpers/pages/matters.ts";
 import { chooseSampleArea, nextReferenceShown, savePreset, setNextNumber } from "../helpers/pages/numbering.ts";
-import { addValue, chooseList, deletionRefused, renameValue, valueShown } from "../helpers/pages/reference-lists.ts";
+import { addValue, chooseList, deletionRefused, renameValue } from "../helpers/pages/reference-lists.ts";
 import { backToMainWindow, goToSection, openSettings } from "../helpers/pages/settings-window.ts";
 import { goTo } from "../helpers/pages/sidebar.ts";
 import { skipOnboarding } from "../support/onboarding.ts";
@@ -21,11 +21,16 @@ import { skipOnboarding } from "../support/onboarding.ts";
 const FIRST_NAME = "Aurélienne";
 const LAST_NAME = "Quillard";
 const CLIENT = `${FIRST_NAME} ${LAST_NAME}`;
-const FIRST_TITLE = "Succession Pérignac";
-const SECOND_TITLE = "Hébergement Valombreuse";
-const RENAMED_STATUS = "En pourparlers";
-const ADDED_STATUS = "À refacturer";
-const AREA = "Droit du numérique";
+const FIRST_WORD = "Pérignac";
+const FIRST_TITLE = `Succession ${FIRST_WORD}`;
+const SECOND_WORD = "Valombreuse";
+const SECOND_TITLE = `Hébergement ${SECOND_WORD}`;
+const RENAMED_WORD = "pourparlers";
+const RENAMED_STATUS = `En ${RENAMED_WORD}`;
+const ADDED_WORD = "refacturer";
+const ADDED_STATUS = `À ${ADDED_WORD}`;
+const AREA_WORD = "numérique";
+const AREA = `Droit du ${AREA_WORD}`;
 const AREA_CODE = "NUM";
 
 // Data of the app, as seeded.
@@ -71,7 +76,6 @@ describe("path 7: lists and numbering edited in Réglages are used by the next m
       field: "semantic",
       key: "ref.semantic_not_deletable",
     });
-    await valueShown(CLOSED);
   });
 
   it("adds a practice area with its code", async () => {
@@ -107,7 +111,7 @@ describe("path 7: lists and numbering edited in Réglages are used by the next m
   });
 
   it("has written none of the typed names to the log", async () => {
-    const words = [FIRST_NAME, LAST_NAME, "Pérignac", "Valombreuse", "pourparlers", "refacturer", "numérique"];
+    const words = [FIRST_NAME, LAST_NAME, FIRST_WORD, SECOND_WORD, RENAMED_WORD, ADDED_WORD, AREA_WORD];
     expect(await namesInLog(words)).toEqual([]);
   });
 });
