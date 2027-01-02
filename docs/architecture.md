@@ -434,9 +434,13 @@ hard delete, so a client with a matter cannot be hard-deleted (`linked_data::LIN
 - **Status and `closed_at`**: the rules read `MatterSemantic`, never a label. A new matter is open (the list default if
   it is `open`, else the first active `open` value) unless a `closed` status is given. Moving from `open` to `closed`
   sets `closed_at`, moving to `open` clears it, and a move within one semantic leaves it.
-- **Creation**: `service::create_matter` works on an open `WriteTx`; `MatterService::create` calls it, and so must a
-  duplicate (#75). The client must exist and not be archived, whatever its stage. It never changes afterwards
+- **Creation**: `service::create_matter` works on an open `WriteTx`; `MatterService::create` and `duplicate` call it.
+  The client must exist and not be archived, whatever its stage. It never changes afterwards
   (`matter.client_immutable`).
+- **Duplicate** (#75): one write transaction reads the source, which may be archived or closed and is never written,
+  then makes a new matter as `create` does, from the title, client and practice area of the input: new reference, default
+  open status, opened today, no summary. It copies the parties if asked, then runs the hooks. Any failure rolls all of
+  it back, so no number is lost.
 - **Archive**: one function archives a matter on an open `WriteTx`: the row, its `archive` row in `change_log`, then
   the hooks. `matter_archive` and the client cascade both call it. An archived matter is left as it is and no hook
   runs. It can still be edited, and restored while its client is archived. One function restores it too, for
@@ -445,6 +449,10 @@ hard delete, so a client with a matter cannot be hard-deleted (`linked_data::LIN
   process forgets one. It is empty: to unpin (#74) or stop a timer (#84), implement `MatterArchivedHook` and append it.
   A hook runs in the archiving transaction, so its error rolls everything back, and it may run again on a retry:
   database work only. Tests inject theirs with `with_archive_hooks` on both services.
+- **Duplication hooks**: `MATTER_DUPLICATED_HOOKS` is a const registry, empty until the fee agreement is copied (#91):
+  implement `MatterDuplicatedHook` and append it. It runs on every duplication, after the matter and its parties, with
+  both ids and `DuplicateOptions`, so it must read `copy_fee_agreement`. The same rules as an archive hook apply. Tests
+  inject theirs with `with_duplicated_hooks`.
 - **Client cascade**: `client_archive` with `archive_open_matters` archives, in the client's transaction, each of its
   live matters whose status is `open`, oldest first, each with its own `change_log` row and hooks. Closed matters stay. A client
   already archived still has its remaining open matters archived; without the flag it is left as it is. It returns the
@@ -454,7 +462,8 @@ hard delete, so a client with a matter cannot be hard-deleted (`linked_data::LIN
   `not_found` and nothing is written. With no id, it restores no matter.
 - **List**: one query. References sort as text (`2026-10000` before `2026-9999`). The sort by client puts the client's
   id before the title, so two clients of one name are not mixed.
-- `mcp_excluded` is returned and never written (#112, #114).
+- `mcp_excluded` is written only by a duplication, in the new row: the source's flag, or that of the source's client
+  when the new matter is for another client (FR-166). Nothing changes it afterwards until #112 and #114.
 
 #### Parties of a matter (#71)
 
@@ -470,7 +479,11 @@ court, chamber, case number, other references and notes. The service part is in 
 - **Duplicate.** A person or a company has a role once on a matter (`party.duplicate`). Two equal free names are two
   parties.
 - **Order.** A new party goes last. Nothing renumbers the others, so a removal leaves a gap in the positions.
-- **Creation**: `party_service::add_party` works on an open `WriteTx`; `party_add` calls it, and so must a duplicate (#75).
+- **Creation**: `party_service::add_party` works on an open `WriteTx`; `party_add` calls it. Its last step,
+  `insert_party` (the row and its `change_log` row), is shared with a duplication.
+- **Copy** (#75): a duplication copies the parties by position, then id, with their positions, gaps included. Only the
+  id, the matter and the audit columns are new. It is no new choice, so it does not go through `add_party`: a
+  deactivated role and an archived person or company are kept.
 - **Roles of a contact**: `party_roles_for` fills `matter_roles` of every `Person` and `Company` that a method returns, one
   line per party: live matters first, then the latest opened. A matter where they are only the client is not in it.
 - **Delete and history.** `party_remove` is a hard delete, app-only, and its `change_log` keeps what the party was. The

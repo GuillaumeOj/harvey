@@ -89,6 +89,7 @@ pub const COMMANDS: &[&str] = &[
     "matter_update",
     "matter_archive",
     "matter_restore",
+    "matter_duplicate",
     "matter_reference_preview",
     "matter_party_list",
     "matter_party_add",
