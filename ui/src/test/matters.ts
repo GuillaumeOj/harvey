@@ -162,9 +162,16 @@ export class FakeMatters extends FakeBackend {
     if (cmd !== "matter_update") throw new Error(`unexpected command ${cmd}`);
     if (args.expectedUpdatedAt !== record.updated_at) throw { kind: "conflict", key: "conflict.stale" };
     const { status_id, practice_area_id, summary, ...texts } = args.patch as Record<string, string | undefined>;
+    if ([...this.matters.values()].some((other) => other.id !== id && other.reference === texts.reference)) {
+      throw { kind: "conflict", key: "matter.reference_taken" };
+    }
+    const closed = status_id === "closed";
     return this.change(id, {
       ...texts,
-      ...(status_id && { status: refTag(status_id, status_id === "closed" ? "closed" : "open") }),
+      ...(status_id && {
+        status: refTag(status_id, closed ? "closed" : "open"),
+        closed_at: closed ? (record.closed_at ?? "2027-01-12T09:30:00.000Z") : null,
+      }),
       ...(practice_area_id !== undefined && { practice_area: practice_area_id ? areaTag(practice_area_id) : null }),
       ...(summary !== undefined && { summary: (summary.length > 0 ? summary : null) as Matter["summary"] }),
     });

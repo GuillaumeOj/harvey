@@ -477,6 +477,13 @@ court, chamber, case number, other references and notes. The service part is in 
   hard delete of a person or a company is refused while they are a party. Afterwards, `redact_matter_parties` nulls the
   diffs of every party they ever were, one that has another owner today included.
 
+## Pages other features add to (`ui/`)
+
+A matter's page (`ui/src/features/matters/detail/`) imports none of its tabs. A feature registers, when it is imported,
+with `registry.tsx`: `registerMatterTab` (address, label, order, component, its own `⌘N`), `registerMatterHeaderSlot`
+(`timer`, `pin`) and `registerMatterAction` (an entry of the « … » menu). Their doc comments are the contract. Only what
+is registered shows.
+
 ## IPC (`harvey-app`)
 
 Spec refs: §6.10, §10, NFR-02. The source of truth for the shapes is the generated `ui/src/bindings.ts`.

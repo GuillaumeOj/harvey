@@ -2,11 +2,21 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { MatterPatch_Deserialize } from "@/bindings";
 import { type MessageKey, t } from "@/i18n";
+import { appErrorOf } from "@/lib/errors";
 import type { FieldAutosaveConfig, FieldDefinitions } from "../contacts/autosave/fieldAutosave";
 import { dateText, dateValue, isBadDate } from "../contacts/dateText";
 import type { Matter } from "../contacts/keys";
 import { saveFields } from "../contacts/saveFields";
 import { matterRef } from "./writes";
+
+export const TITLE_MAX_LENGTH = 200;
+export const REFERENCE_MAX_LENGTH = 200;
+
+/** A creation or a change refused because another matter has the reference. */
+export const isReferenceTaken = (error: unknown): boolean => {
+  const refused = appErrorOf(error);
+  return refused?.kind === "conflict" && refused.key === "matter.reference_taken";
+};
 
 export const MATTER_FIELD_LABELS = {
   title: "matters.column.title",

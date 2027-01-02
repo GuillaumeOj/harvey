@@ -17,3 +17,8 @@
     min-height: 9.5rem;
   }
 }
+
+/* The summary of a matter (#73) is its page's main content: taller, and as long as it is written. */
+.contacts-notes.is-main .harvey-focus:not([data-active]) .bn-editor {
+  min-height: 20rem;
+}

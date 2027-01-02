@@ -3,19 +3,26 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AutosaveNotice } from "@/components/editor/autosave/AutosaveNotice";
 import { useRichTextAutosave } from "@/components/editor/autosave/useRichTextAutosave";
 import { FocusMode } from "@/components/editor/focus/FocusMode";
-import { t } from "@/i18n";
-import { type ContactEntity, type Records, scopeId } from "../keys";
-import { richTextAdapter, richTextOf } from "../richText";
+import { type MessageKey, t } from "@/i18n";
+import { type Records, scopeId } from "../keys";
+import { type RichTextEntity, richTextAdapter, richTextOf } from "../richText";
 import "./notes.css";
 
-interface NotesSectionProps<E extends ContactEntity> {
+interface NotesSectionProps<E extends RichTextEntity> {
   entity: E;
   record: Records[E];
   /** The title of the focus mode. */
   name: string;
+  /** Names the editor; « Notes » by default. */
+  label?: MessageKey;
 }
 
-export default function NotesSection<E extends ContactEntity>({ entity, record, name }: NotesSectionProps<E>) {
+export default function NotesSection<E extends RichTextEntity>({
+  entity,
+  record,
+  name,
+  label = "contacts.group.notes",
+}: NotesSectionProps<E>) {
   const client = useQueryClient();
   const { id } = record;
   const { editorProps, status, notice, copyLocalVersion, dismissNotice } = useRichTextAutosave({
@@ -29,7 +36,7 @@ export default function NotesSection<E extends ContactEntity>({ entity, record, 
       {...editorProps}
       title={name}
       status={status}
-      ariaLabel={t("contacts.group.notes")}
+      ariaLabel={t(label)}
       autosaveNotice={<AutosaveNotice notice={notice} onCopy={copyLocalVersion} onDismiss={dismissNotice} />}
     />
   );

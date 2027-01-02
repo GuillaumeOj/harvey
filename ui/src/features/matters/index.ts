@@ -1,7 +1,9 @@
 /** Matters (#73). Importing the feature registers its quick-create modal and its `@` search source. */
 import { registerMentionSource } from "@/components/editor/mentions/provider";
 import { registerMatterModal } from "./create/register";
+import { registerSummaryTab } from "./detail/summary";
 import { matterMentionSource } from "./mentions";
 
 registerMentionSource(matterMentionSource);
 registerMatterModal();
+registerSummaryTab();

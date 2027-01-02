@@ -7,9 +7,15 @@ import { useMemo } from "react";
 import type { ClientArchived_Serialize as ClientArchived, ClientPatch_Deserialize } from "@/bindings";
 import { unwrapRecord } from "@/lib/databaseReplaced";
 import { commands } from "@/lib/ipc";
-import { fieldsIdle } from "../contacts/autosave/fieldAutosave";
-import { type Client, detailKey, type Matter, type RecordRef, scopeId } from "../contacts/keys";
-import { inRecordScope, store, updateRecord, useCreateRecord, useDeleteRecord } from "../contacts/writes";
+import { type Client, detailKey, type Matter, type RecordRef } from "../contacts/keys";
+import {
+  inRecordScope,
+  settledRecord,
+  store,
+  updateRecord,
+  useCreateRecord,
+  useDeleteRecord,
+} from "../contacts/writes";
 
 export const clientRef = (id: string): RecordRef<"client"> => ({ entity: "client", id });
 
@@ -60,11 +66,7 @@ export function restoreClient(client: QueryClient, id: string, matterIds: string
 
 /** The cached record once the writes already asked for have ended, for an action that must follow them. */
 export async function settledClient(client: QueryClient, record: Client): Promise<Client> {
-  const ref = clientRef(record.id);
-  // A field changed again during its save is only sent after it.
-  await fieldsIdle(scopeId(ref));
-  await inRecordScope(client, ref, async () => {});
-  return client.getQueryData<Client>(detailKey(ref)) ?? record;
+  return (await settledRecord(client, clientRef(record.id))) ?? record;
 }
 
 export const useCreateClient = () => useCreateRecord("client");

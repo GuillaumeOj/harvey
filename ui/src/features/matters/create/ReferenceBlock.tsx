@@ -11,13 +11,13 @@ import { t } from "@/i18n";
 import { ICON, ICON_14, ICON_SLOT, INLINE_LINK } from "@/lib/controlClasses";
 import { useLasting } from "@/lib/useLasting";
 import { cn } from "@/lib/utils";
+import { REFERENCE_MAX_LENGTH } from "../matterFields";
 import type { MatterValues } from "./matterForm";
 import type { Automatic, Missing, ReferenceState } from "./reference";
 
 /** A calculation shorter than this shows no spinner. */
 export const LOADING_DELAY_MS = 400;
 export const ANNOUNCE_DELAY_MS = 400;
-const REFERENCE_MAX_LENGTH = 200;
 
 function missingText(missing: Missing): string {
   switch (missing.kind) {
