@@ -8,10 +8,10 @@ const LOAD_TIMEOUT_MS = 30_000;
 /** Long enough for the driver to read the navigation script's own result before the page goes away. */
 const NAVIGATION_DELAY_MS = 200;
 
-/** Runs `run` with the script timeout lowered to `LOST_SCRIPT_TIMEOUT_MS`, then restores it, also on failure. */
-async function withShortScriptTimeout(run: () => Promise<void>): Promise<void> {
+/** Runs `run` with another script timeout, then restores it, also on failure. */
+export async function withScriptTimeout(timeoutMs: number, run: () => Promise<void>): Promise<void> {
   const { script } = await browser.getTimeouts();
-  await browser.setTimeout({ script: LOST_SCRIPT_TIMEOUT_MS });
+  await browser.setTimeout({ script: timeoutMs });
   const restore = () => browser.setTimeout({ script: script ?? 30_000 });
   try {
     await run();
@@ -45,7 +45,7 @@ async function poll(condition: () => Promise<boolean>, timeoutMsg: string): Prom
  * `condition` must be false on the old page, or the wait can end before the load.
  */
 export async function waitAcrossPageLoad(condition: () => Promise<boolean>, timeoutMsg: string): Promise<void> {
-  await withShortScriptTimeout(() => poll(condition, timeoutMsg));
+  await withScriptTimeout(LOST_SCRIPT_TIMEOUT_MS, () => poll(condition, timeoutMsg));
 }
 
 /**
@@ -54,7 +54,7 @@ export async function waitAcrossPageLoad(condition: () => Promise<boolean>, time
  * reloads at once, which can take its own result.
  */
 async function loadAndWait(url: string | null, condition: () => Promise<boolean>, timeoutMsg: string): Promise<void> {
-  await withShortScriptTimeout(async () => {
+  await withScriptTimeout(LOST_SCRIPT_TIMEOUT_MS, async () => {
     try {
       await browser.execute(
         (target, delay) => {

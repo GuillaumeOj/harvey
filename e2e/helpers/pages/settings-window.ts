@@ -28,6 +28,12 @@ export async function goToSection(section: Section): Promise<void> {
   await shown(byRole("heading", label(section)));
 }
 
+/** From the main window: opens the settings window on `section`. */
+export async function openSettings(section: Section): Promise<void> {
+  await openSettingsWindow();
+  await goToSection(section);
+}
+
 /** The settings window stays open behind. */
 export async function backToMainWindow(): Promise<void> {
   await browser.switchToWindow("main");

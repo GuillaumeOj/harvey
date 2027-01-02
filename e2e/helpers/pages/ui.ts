@@ -26,12 +26,22 @@ export async function press(selector: string): Promise<void> {
   await element.click();
 }
 
+/** Waits until a box or a radio is checked: by `aria-checked`, or as a native input, which has no such attribute. */
+export async function checked(selector: string): Promise<void> {
+  await shown(selector);
+  await browser.waitUntil(
+    async () => {
+      const state = await $(selector).getAttribute("aria-checked");
+      return state === null ? $(selector).isSelected() : state === "true";
+    },
+    { timeoutMsg: `${selector} did not get checked` },
+  );
+}
+
 /** Clicks a box or a radio once, and waits until it is checked. */
 export async function check(selector: string): Promise<void> {
   await press(selector);
-  await browser.waitUntil(async () => (await $(selector).getAttribute("aria-checked")) === "true", {
-    timeoutMsg: `${selector} did not get checked`,
-  });
+  await checked(selector);
 }
 
 /**
@@ -49,11 +59,14 @@ export const MODAL = '//*[@role="dialog"]';
 /** The control of a label. Under a modal, only the modal's: the page behind may have a field of the same name. */
 export const currentField = (field: string) => `${byField(field)}[ancestor::*[@role="dialog"] or not(${MODAL})]`;
 
-export async function fill(field: string, value: string): Promise<void> {
-  const control = currentField(field);
-  await shown(control);
-  await $(control).setValue(value);
+/** `fill` for a control that no `<label>` names, e.g. one with an `aria-label`. */
+export async function fillControl(selector: string, value: string): Promise<void> {
+  await shown(selector);
+  await $(selector).waitForEnabled();
+  await $(selector).setValue(value);
 }
+
+export const fill = (field: string, value: string) => fillControl(currentField(field), value);
 
 export async function fieldValue(field: string): Promise<string> {
   const control = currentField(field);

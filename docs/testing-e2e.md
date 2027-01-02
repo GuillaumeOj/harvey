@@ -88,7 +88,7 @@ that holds `e2e.counter` or `HARVEY_E2E_` fails `scripts/release/40-verify.sh` (
 ## Helpers
 
 The database and file helpers of `e2e/helpers/` use `node:` modules and the system `sqlite3` only; `ipc.ts`,
-`clients.ts` and `pages/` drive the app:
+`clients.ts`, `matters.ts` and `pages/` drive the app:
 
 - `db-fingerprint.ts`: `fingerprint(dataDir)` gives, for each table of the database, its row count and a SHA-256 of its
   rows, read in one transaction. `maintenance` (a restore raises its generation), `sqlite_*` (the `change_log` ids keep
@@ -96,17 +96,25 @@ The database and file helpers of `e2e/helpers/` use `node:` modules and the syst
   `changedTables(before, after)` names the tables that differ.
 - `backup-files.ts`: the names of the backups in the folder, and of the safety copies in `snapshots/`.
 - `ipc.ts`: `invoke(command, args)` calls a command of the app from the current window and gives its answer;
-  `refusalOf(command, args)` gives the error that it is refused with.
-- `clients.ts`: `createClient`, through the IPC of the main window, for a spec that only needs a client to exist.
+  `refusalOf(command, args)` gives the error that it is refused with; `answerHolds(command, args, field, text)` looks for
+  a text in a big answer without bringing it back.
+- `clients.ts`, `matters.ts`: `createClient` and `createMatter`, through the IPC of the main window, for a spec that only
+  needs them to exist.
+- `long-note.ts`: `longNote()`, the text of the 50-page fixture as HTML to paste and as text to compare.
+- `dates.ts`: `localYear()`, the year of a new reference.
 - `app-log.ts`: `namesInLog(names)` gives those of the names that `app.log` holds: none, since no client data is logged.
 - `test-counter.ts`: `setLiveCounter` (the only write to the database from outside the app), `liveCounter`,
   `counterMark`.
-- `pages/`: page objects for the onboarding, the settings window, Réglages › Sauvegarde, the restore wizard and the
-  contacts. They read their labels from `ui/src/i18n/fr.json` and wait on what the screen shows, never on a delay. Those
-  of the main window:
+- `pages/`: page objects for the onboarding, the settings window, Réglages (Sauvegarde, Numérotation, Listes de
+  choix), the restore wizard, the contacts and the matters. They read their labels from `ui/src/i18n/fr.json` and wait
+  on what the screen shows, never on a delay. Those of the main window:
   - `sidebar.ts` (`goTo`), `data-table.ts` (the rows of a list), `record-page.ts` (the page of a record, its id);
   - `quick-create.ts` (the modal on screen), `fields.ts` (lists and search fields), `toasts.ts`;
-  - `contacts.ts`, `affiliations.ts`, `client-record.ts`, `kanban.ts`.
+  - `contacts.ts`, `affiliations.ts`, `client-record.ts`, `kanban.ts`;
+  - `matters.ts` (the list, « Nouveau dossier », the header and the tabs of a matter), `parties.ts`, `summary.ts`.
+
+  `openSettings(section)` opens the settings window on a section. There, `numbering.ts` (also for the step of the first
+  run) and `reference-lists.ts`.
 
 Their tests run with `bun test e2e/helpers`, in CI in the `test-ui` job, on Ubuntu: they need `node` and
 `/usr/bin/sqlite3`, not the app. The harness is typechecked in `lint-ui`.
@@ -119,6 +127,14 @@ Key.ArrowDown)`, and its items take a click. For a list (Radix `Select`), use `c
 A modal can have a field or a button of the same name as the page behind it (« Nom », « N° de TVA »): `fill`,
 `fieldValue`, `chooseOption`, `searchAndChoose` and `fieldError` find the modal's field. For its buttons use `submitModal`: `press` takes
 the first of the page.
+
+`fill` finds a field by its `<label>`. For a field named by `aria-label` or `aria-labelledby`, use `fillControl` with
+`byRole` or `byRoleLabelledBy`.
+
+To paste in the summary of a matter, use `pasteInSummary(html)`: the driver has neither ⌘V nor the clipboard, so the page
+sends the editor a `paste` event, which goes through the app's own filter. The text goes to the page in one script; the
+plugin takes requests up to 2 MiB, and `longNote()` is about 210 KB. Compare with `summaryText()`, not with `getText`:
+the driver answers it with `textContent`, which joins the blocks.
 
 To drag a kanban card, use `dragCard(name, status)`. For another drag, do as it does:
 
