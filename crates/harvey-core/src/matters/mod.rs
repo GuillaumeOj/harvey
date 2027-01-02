@@ -2,7 +2,8 @@
 //! their parties (#71).
 //!
 //! - [`MatterService`]: list, create, update, archive, restore, duplicate, and the preview of the next reference.
-//! - `service::create_matter`: a creation on an open transaction, which [`MatterService::create`] calls.
+//! - `service::create_matter`: a creation on an open transaction, which [`MatterService::create`] and
+//!   [`MatterService::duplicate`] call.
 //! - `party_service`: the party part of the service, and `add_party`, an addition on an open transaction; `party`: its
 //!   rules, and the roles that a person or a company shows.
 //! - [`MATTER_ARCHIVED_HOOKS`]: what runs in the transaction that archives a matter, whoever archives it.
