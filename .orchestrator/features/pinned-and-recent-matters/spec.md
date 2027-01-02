@@ -69,6 +69,11 @@ These differ from the issue, or settle something it leaves open.
 
     Ids, positions, instants and audit columns only. None of these writes moves the `updated_at` of the matter, so an open
     page does not become stale.
+    **Openings are not a change for the backups.** A backup and the local safety copies are skipped when the last `change_log` id
+    is the one of the previous copy (FR-133, FR-135). That id now leaves out the `recent_matter` rows, in the two places that
+    read it (`backup/runner.rs`, `harvey-backup/src/snapshot.rs`), from one shared definition. Otherwise a day of only reading
+    would make new backups and push useful copies out of the 3 that are kept. What is lost: after a restore, the recents may be older
+    than the last openings. Pins count as a change. *(Added on 2027-01-02, after the approval.)*
 12. `Matter` gains `pinned: bool`, so the page knows its state whoever changes it.
 
 ### Dashboard section
@@ -119,6 +124,7 @@ data. `front` owns the rest of `ui/**`. `ui` writes in `design/` and in Harvey.f
   `ReferenceOnly`.
 - Archive, alone and through the client: pin and recent gone, positions compact; a refused archive leaves both. Restore brings back
   neither.
+- After a backup, opening a matter leaves the next one skipped and makes no local copy; pinning one does not.
 - Every line of the `change_log` table above is tested, and a call that changes nothing writes none.
 - Opening a page records once, cached or not; a refetch, a saved field and a tab change record nothing.
 - The pin button and the card work with the keyboard, in light and dark, at 960 px and at 150 % text, with French labels.
