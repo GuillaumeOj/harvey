@@ -35,7 +35,7 @@ function Notes({ notes }: { notes: EditorDocument }) {
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
-        className={cn(TEXT_BUTTON, "inline-flex items-center gap-1 text-muted-foreground")}
+        className={cn(TEXT_BUTTON, "-ml-1 inline-flex items-center gap-1 text-muted-foreground")}
       >
         <Chevron className="size-[0.875rem] shrink-0" aria-hidden="true" />
         {t("contacts.group.notes")}
@@ -70,7 +70,7 @@ export function PartyLine({
   const names = { name: display_name, role: role.label };
   return (
     <li className="flex items-start gap-2 px-4 py-3">
-      <Icon className={cn(ICON, "mt-1 text-muted-foreground")} strokeWidth={1.5} aria-hidden="true" />
+      <Icon className={cn(ICON, "mt-1.5 text-muted-foreground")} strokeWidth={1.5} aria-hidden="true" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           {kind !== "free" && contactId ? (
