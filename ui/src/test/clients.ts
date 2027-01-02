@@ -202,7 +202,7 @@ export class FakeClients extends FakeBackend {
     const among = (ids: string[] | undefined, id: string | undefined) =>
       !ids?.length || (id !== undefined && ids.includes(id));
     const matches = [...this.records.values()]
-      .filter((r) => r.stage === stage && (archived === "include" || r.archived_at === null))
+      .filter((r) => (!stage || r.stage === stage) && (archived === "include" || r.archived_at === null))
       .map((r) => clientRow(r, this.rows.get(r.id)))
       .filter(
         (row) =>

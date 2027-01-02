@@ -1,0 +1,251 @@
+/**
+ * The search of a record and the row of the chosen one (clients-ux.md §11.1), shared by « Nouveau client », « Nouveau
+ * dossier » and the party dialog (#73): searched, chosen, or created with what is being made.
+ */
+import { CircleAlert } from "lucide-react";
+import { type ReactNode, type Ref, useId, useRef, useState } from "react";
+import { type FieldValues, useController, useFormContext } from "react-hook-form";
+import { ENTITY_ICONS } from "@/components/editor/mentions/entity-icons";
+import { Button } from "@/components/ui/button";
+import {
+  Combobox,
+  type ComboboxOption,
+  type ComboboxSearchResult,
+  Field,
+  SEARCH_MAX_LENGTH,
+} from "@/components/ui-kit";
+import { SECONDARY_BUTTON, TEXT_BUTTON } from "@/components/ui-kit/buttons";
+import { useFieldControl, useFieldError } from "@/components/ui-kit/form/Field";
+import { t } from "@/i18n";
+import { ARCHIVED_PILL, ICON, ICON_14 } from "@/lib/controlClasses";
+import { cn } from "@/lib/utils";
+import type { ContactEntity } from "./keys";
+import { SEARCH } from "./search";
+
+/** A contact as the search or the page that opens a modal gives it. */
+export type ContactChoice = { kind: ContactEntity; id: string; name: string };
+
+/** The most propositions of each kind; a last line then asks to refine the text. */
+export const PICKER_LIMIT = 10;
+
+interface SearchControlProps {
+  /** The form field the choice goes in: it takes the focus of its errors. */
+  name: string;
+  placeholder: string;
+  /** The typed text: kept while a record is chosen. */
+  text: string;
+  onTextChange: (text: string) => void;
+  search: (query: string) => Promise<ComboboxSearchResult>;
+  onChoose: (option: ComboboxOption) => void;
+  /** What the open list says of no match; `null`: the list closes, and the caller says it. */
+  emptyText: string | null;
+  /** The text that matched nothing, `null` once a search has found something or has failed. */
+  onEmpty: (query: string | null) => void;
+}
+
+function SearchControl({ name, search, onChoose, onEmpty, ...props }: SearchControlProps) {
+  const { control } = useFormContext<FieldValues>();
+  const { field } = useController({ control, name });
+  /** The last text searched: an answer to an earlier one that arrives after it says nothing. */
+  const latest = useRef("");
+  const { text, onTextChange, placeholder, emptyText } = props;
+  return (
+    <Combobox
+      {...useFieldControl()}
+      ref={field.ref}
+      mode="choice"
+      autoFocus
+      maxLength={SEARCH_MAX_LENGTH}
+      placeholder={placeholder}
+      value={null}
+      draft={text}
+      onDraftChange={onTextChange}
+      onChange={onChoose}
+      onBlur={field.onBlur}
+      search={async (query) => {
+        latest.current = query;
+        const result = await search(query).catch((error) => {
+          // The list says that the search failed: an earlier « no match » must not stay beside it.
+          if (latest.current === query) onEmpty(null);
+          throw error;
+        });
+        // Before anything is typed, an empty database is no failed search.
+        if (latest.current === query) onEmpty(query.trim() && result.options.length === 0 ? query : null);
+        return result;
+      }}
+      emptyText={emptyText}
+    />
+  );
+}
+
+/** The field of a search. */
+export function RecordSearch({ label, help, ...control }: SearchControlProps & { label: string; help?: string }) {
+  return (
+    <Field name={control.name} label={label} required {...(help !== undefined && { help })}>
+      <SearchControl {...control} />
+    </Field>
+  );
+}
+
+const CONTACT_KINDS = {
+  person: { heading: "nav.personnes", noun: "contacts.persons.noun.one", create: "empty.personnes.action" },
+  company: { heading: "nav.societes", noun: "contacts.companies.noun.one", create: "empty.societes.action" },
+} as const;
+
+async function searchContacts(kinds: readonly ContactEntity[], query: string): Promise<ComboboxSearchResult> {
+  const groups = await Promise.all(
+    kinds.map(async (kind) => {
+      const { heading, noun } = CONTACT_KINDS[kind];
+      const { options, more = false } = await SEARCH[kind](query, PICKER_LIMIT);
+      return {
+        more,
+        options: options.map((option) => ({
+          ...option,
+          value: `${kind}:${option.value}`,
+          icon: ENTITY_ICONS[kind],
+          kind: t(noun),
+          group: t(heading),
+        })),
+      };
+    }),
+  );
+  return { options: groups.flatMap((group) => group.options), more: groups.some((group) => group.more) };
+}
+
+interface ContactSearchProps {
+  name: string;
+  label: string;
+  placeholder: string;
+  /** What is said when nothing matches. */
+  noMatch: string;
+  /** Those searched and offered for creation. */
+  kinds?: readonly ContactEntity[];
+  text: string;
+  onTextChange: (text: string) => void;
+  onChoose: (contact: ContactChoice) => void;
+  onCreate: (kind: ContactEntity) => void;
+}
+
+const BOTH: readonly ContactEntity[] = ["person", "company"];
+
+/** A person or a company, with the buttons that create one. */
+export function ContactSearch({ kinds = BOTH, noMatch, onChoose, onCreate, ...props }: ContactSearchProps) {
+  /** The text that matched nothing. It outlives the open list, so that the buttons do not move under a click. */
+  const [emptyFor, setEmptyFor] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-3">
+      <RecordSearch
+        {...props}
+        search={(query) => searchContacts(kinds, query)}
+        onChoose={({ value, label }) => {
+          const [kind, id] = value.split(":") as [ContactEntity, string];
+          onChoose({ kind, id, name: label });
+        }}
+        emptyText={null}
+        onEmpty={setEmptyFor}
+      />
+      {/* Always there, so that the text is announced when it appears. */}
+      <p role="status" className="corps -my-1 text-muted-foreground empty:sr-only">
+        {emptyFor === props.text ? noMatch : null}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {kinds.map((kind) => (
+          <Button
+            key={kind}
+            type="button"
+            variant="outline"
+            className={SECONDARY_BUTTON}
+            onClick={() => onCreate(kind)}
+          >
+            {t(CONTACT_KINDS[kind].create)}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+interface ChosenContactProps {
+  label: string;
+  kind: ContactEntity;
+  name: string;
+  /** The muted word after the name (« Personne », « Prospect »). */
+  detail: string;
+  archived: boolean;
+  onChange: () => void;
+  /** A line under the row. */
+  help?: string;
+  /** The form field whose error shows under the row. */
+  field?: string;
+  /** « Changer »: where the focus goes for an error of the field. */
+  buttonRef?: Ref<HTMLButtonElement>;
+}
+
+function FieldError({ id, name }: { id: string; name: string }): ReactNode {
+  const error = useFieldError(name);
+  return (
+    error && (
+      <p id={id} className="corps flex items-start gap-1 text-destructive">
+        <CircleAlert className={cn(ICON_14, "mt-0.5")} aria-hidden="true" />
+        <span>
+          <span className="sr-only">{t("form.error_prefix")} </span>
+          {error}
+        </span>
+      </p>
+    )
+  );
+}
+
+export function ChosenContact(props: ChosenContactProps) {
+  const { label, kind, name, detail, archived, onChange, help, field, buttonRef } = props;
+  const id = useId();
+  const Icon = ENTITY_ICONS[kind];
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a text and its button, not a form fieldset.
+    <div
+      role="group"
+      aria-labelledby={`${id}-label`}
+      {...((help !== undefined || field !== undefined) && { "aria-describedby": `${id}-help ${id}-error` })}
+      className="flex flex-col gap-1"
+    >
+      <span id={`${id}-label`} className="libelle text-foreground">
+        {label}
+      </span>
+      <div className="flex min-h-12 items-center gap-2 rounded-(--rayon-petit) border border-border bg-background pr-1 pl-3">
+        <Icon className={cn(ICON, "text-muted-foreground")} aria-hidden="true" />
+        <span className="corps-fort truncate">{name}</span>
+        {archived && <span className={ARCHIVED_PILL}>{t("table.archived.badge.feminine")}</span>}
+        <span className="corps shrink-0 text-muted-foreground">{detail}</span>
+        <button ref={buttonRef} type="button" className={cn(TEXT_BUTTON, "ml-auto shrink-0")} onClick={onChange}>
+          {t("clients.create.change")}
+        </button>
+      </div>
+      {help !== undefined && (
+        <p id={`${id}-help`} className="corps text-muted-foreground">
+          {help}
+        </p>
+      )}
+      {field !== undefined && <FieldError id={`${id}-error`} name={field} />}
+    </div>
+  );
+}
+
+/** The heading of a contact created with the record, and the way back to the search. */
+export function NewContactHeading({
+  children,
+  searchLabel,
+  onSearch,
+}: {
+  children: ReactNode;
+  searchLabel: string;
+  onSearch: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="titre-carte">{children}</h3>
+      <button type="button" className={TEXT_BUTTON} onClick={onSearch}>
+        {searchLabel}
+      </button>
+    </div>
+  );
+}

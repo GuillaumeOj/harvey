@@ -561,6 +561,10 @@ export function TableGrid<T>({
               const selected = selection.has(id);
               const archived = isArchived?.(record) ?? false;
               const firstCellId = `${uid}-r${index}-c0`;
+              const main = Math.max(
+                columns.findIndex((column) => column.main),
+                0,
+              );
               return (
                 // biome-ignore lint/a11y/useKeyWithClickEvents: the rowgroup's onKeyDown handles the keyboard for every row.
                 <div
@@ -620,7 +624,7 @@ export function TableGrid<T>({
                         data-cell
                         className={cn(
                           "flex min-w-0 items-center gap-2 px-3",
-                          col === 0 ? "corps-fort" : "corps",
+                          col === main ? "corps-fort" : "corps",
                           column.align === "end" && "justify-end text-right",
                           (column.align === "end" || column.tabular) && "tabular-nums",
                         )}
@@ -641,7 +645,7 @@ export function TableGrid<T>({
                           {column.cell(record)}
                         </span>
                         {full && <span className="sr-only">{full.join(", ")}</span>}
-                        {col === 0 && archived && (
+                        {col === main && archived && (
                           <span aria-hidden="true" className={ARCHIVED_PILL}>
                             {t(feminine ? "table.archived.badge.feminine" : "table.archived.badge")}
                           </span>

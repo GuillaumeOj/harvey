@@ -11,14 +11,15 @@ import { appErrorOf } from "@/lib/errors";
 import { IpcError } from "@/lib/ipc";
 import { useRefList } from "@/lib/reference/useRefList";
 import { cn } from "@/lib/utils";
+import { ChosenContact, ContactSearch, NewContactHeading } from "../../contacts/ContactPicker";
 import { CompanyFields, companyDraft } from "../../contacts/create/NewCompanyModal";
 import { PersonFields, personDraft } from "../../contacts/create/NewPersonModal";
 import { useDuplicateAdvice } from "../../contacts/create/useDuplicateAdvice";
 import { isNotFound } from "../../contacts/errors";
 import type { ContactEntity } from "../../contacts/keys";
 import { useRecord } from "../../contacts/queries";
+import { KIND } from "../kind";
 import { useCreateClient } from "../writes";
-import { ChosenContact, ContactSearch, NewContactHeading } from "./ContactPicker";
 import {
   type ClientValues,
   type ContactBilling,
@@ -199,16 +200,29 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
     >
       {mode === "search" && (
         <ContactSearch
+          name="person_id"
+          label={t("clients.create.contact")}
+          placeholder={t("clients.create.contact_placeholder")}
+          noMatch={t("clients.create.no_contact")}
           text={searchText}
           onTextChange={setSearchText}
           onChoose={(choice) => show("chosen", choice)}
           onCreate={startNew}
         />
       )}
-      {chosen && <ChosenContact contact={chosen} archived={record?.archived_at != null} onChange={backToSearch} />}
+      {chosen && (
+        <ChosenContact
+          label={t("clients.create.contact")}
+          kind={chosen.kind}
+          name={chosen.name}
+          detail={t(KIND[chosen.kind].label)}
+          archived={record?.archived_at != null}
+          onChange={backToSearch}
+        />
+      )}
       {isNew && (
         <>
-          <NewContactHeading onSearch={backToSearch}>
+          <NewContactHeading searchLabel={t("clients.create.search_instead")} onSearch={backToSearch}>
             {t(mode === "new_person" ? "empty.personnes.action" : "empty.societes.action")}
           </NewContactHeading>
           {mode === "new_person" ? (

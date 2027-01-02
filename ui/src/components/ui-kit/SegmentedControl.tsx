@@ -5,7 +5,7 @@ import { ICON } from "@/lib/controlClasses";
 export interface Segment<V extends string> {
   value: V;
   label: string;
-  icon: LucideIcon;
+  icon?: LucideIcon;
 }
 
 /** A choice between a few views of one page (clients-ux.md §2): a radio group, one Tab stop, the arrows choose at once. */
@@ -14,11 +14,14 @@ export function SegmentedControl<V extends string>({
   value,
   segments,
   onChange,
+  disabled = false,
 }: {
   label: string;
   value: V;
   segments: readonly Segment<V>[];
   onChange: (value: V) => void;
+  /** Dimmed and inert, never `disabled`: a focused segment keeps the focus. */
+  disabled?: boolean;
 }) {
   return (
     <RadioGroup
@@ -26,11 +29,13 @@ export function SegmentedControl<V extends string>({
       orientation="horizontal"
       aria-label={label}
       value={value}
-      onValueChange={(next) => onChange(next as V)}
+      aria-disabled={disabled || undefined}
+      onValueChange={(next) => !disabled && onChange(next as V)}
+      {...(disabled && { className: "opacity-50" })}
     >
       {segments.map(({ value: segment, label: text, icon: Icon }) => (
         <RadioGroupSegment key={segment} value={segment}>
-          <Icon className={ICON} aria-hidden="true" />
+          {Icon && <Icon className={ICON} aria-hidden="true" />}
           {text}
         </RadioGroupSegment>
       ))}

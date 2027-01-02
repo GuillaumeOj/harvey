@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import type { ClientStage, RefValue_Serialize } from "@/bindings";
 import type { FilterDef } from "@/components/ui-kit";
-import { t } from "@/i18n";
+import { filterOptions } from "@/lib/reference/filterOptions";
 import { useRefList } from "@/lib/reference/useRefList";
 import { listStatus } from "../../contacts/lists/ContactList";
 import { useSearchedRows } from "../../contacts/lists/useSearchedRows";
@@ -19,20 +19,6 @@ const NO_IDS: string[] = [];
 /** Active, or deactivated but still in use. No prospect can have a `converted` status. */
 export const isOffered = (value: RefValue, stage: ClientStage): boolean =>
   (value.active || value.in_use) && !(stage === "prospect" && value.semantic === "converted");
-
-/**
- * The options of a filter, in list order; a chosen value stays even when it is not offered any more. One deleted from
- * the list comes last, so that its chip never shows an id. `values` is `undefined` until the list is read.
- */
-function options(values: readonly RefValue[] | undefined, chosen: readonly string[], stage: ClientStage) {
-  const known = (values ?? [])
-    .filter((value) => isOffered(value, stage) || chosen.includes(value.id))
-    .map(({ id, label, active }) => ({ value: id, label: active ? label : `${label} · ${t("form.inactive")}` }));
-  const unknown = chosen
-    .filter((id) => !known.some((option) => option.value === id))
-    .map((id) => ({ value: id, label: t(values ? "contacts.gone.title" : "table.loading") }));
-  return [...known, ...unknown];
-}
 
 const chosenIds = (view: ListViewState, filter: string): string[] => {
   const value = view.filters[filter];
@@ -76,11 +62,12 @@ export function useClientListPage(
 
   const columns = useMemo(() => clientColumns(statuses), [statuses]);
   const filters = useMemo<FilterDef<ClientRow>[]>(() => {
+    const offered = (value: RefValue) => isOffered(value, stage);
     const area: FilterDef<ClientRow> = {
       id: "area",
       label: "clients.column.area",
       kind: "multi_select",
-      options: options(areaList.data, areaIds, stage),
+      options: filterOptions(areaList.data, areaIds, offered),
     };
     if (board) return [area];
     return [
@@ -88,7 +75,7 @@ export function useClientListPage(
         id: "status",
         label: "clients.field.status",
         kind: "multi_select",
-        options: options(statusList.data, statusIds, stage),
+        options: filterOptions(statusList.data, statusIds, offered),
       },
       area,
     ];

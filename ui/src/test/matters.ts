@@ -75,6 +75,10 @@ export function party(fields: Partial<MatterParty_Serialize> = {}): MatterParty_
   };
 }
 
+/** No value asked for keeps everything. */
+const among = (asked: readonly string[] | undefined, value: string | null | undefined) =>
+  !asked?.length || (value != null && asked.includes(value));
+
 function matterRow(record: Matter): MatterRow_Serialize {
   const { id, kind, display_name } = record.client;
   const { reference, title, status, practice_area, opened_date, closed_at, archived_at, updated_at } = record;
@@ -176,6 +180,9 @@ export class FakeMatters extends FakeBackend {
       (r) =>
         `${r.reference} ${r.title}`.toLowerCase().includes(query) &&
         (!filter.client_id || r.client.id === filter.client_id) &&
+        among(filter.semantics, r.status.semantic) &&
+        among(filter.status_ids, r.status.id) &&
+        among(filter.practice_area_ids, r.practice_area?.id) &&
         (filter.archived === "include" || (r.archived_at !== null) === (filter.archived === "only")),
     );
     const offset = filter.offset ?? 0;

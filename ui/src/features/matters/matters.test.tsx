@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createInvalidator } from "@/lib/query/entityEvents";
 import { wrapperOf } from "@/test/contacts";
-import { FakeMatters, matter, party } from "@/test/matters";
+import { areaTag, FakeMatters, matter, party } from "@/test/matters";
 import { teardownTauriMocks } from "@/test/tauri";
 import { archiveClient, restoreClient } from "../clients/writes";
 import { detailKey, listKey } from "../contacts/keys";
@@ -51,6 +51,7 @@ describe("reads", () => {
   });
 
   it("sends the search and every filter", async () => {
+    server.change("m1", { status: { ...matter().status, id: "s" }, practice_area: areaTag("a") });
     const view = render(() =>
       useMatterList({
         query: " div ",
