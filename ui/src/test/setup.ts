@@ -1,5 +1,8 @@
 // Testing Library cleans up after each test by itself (vitest `globals: true`).
 import "@testing-library/jest-dom/vitest";
+import { installActGuard } from "./actGuard";
+
+installActGuard();
 
 // Radix (select, popper) needs these; jsdom has none of them (the node-environment tests have no DOM at all).
 if (typeof Element !== "undefined") {

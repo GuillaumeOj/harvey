@@ -136,7 +136,7 @@ describe("container: keyboard", () => {
     expect(backend.calls.at(-1)).toEqual({ step: "welcome", payload: { kind: "complete" } });
     await user.click(button("Retour"));
     await h1("Bienvenue dans Harvey");
-    button("Passer cette étape").focus();
+    act(() => button("Passer cette étape").focus());
     await user.keyboard("{Enter}");
     await h1("Profil du cabinet");
     expect(backend.calls.at(-1)).toEqual({ step: "welcome", payload: { kind: "skip" } });

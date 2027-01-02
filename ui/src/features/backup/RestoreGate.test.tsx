@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useShortcutHandler, useShortcutListener } from "@/app/shortcuts";
 import { flushAll, installFlushListeners, resetRegistry, sessionCount } from "@/components/editor/autosave/registry";
 import type { Doc } from "@/components/editor/autosave/session";
@@ -220,11 +220,7 @@ describe("a restore that succeeded", () => {
   });
 
   it("closes the quick-create modal, whose state outlives the app", async () => {
-    const unregister = registerQuickCreateModal({
-      id: "essai",
-      labelKey: "nav.clients",
-      render: () => <p>Création</p>,
-    });
+    onTestFinished(registerQuickCreateModal({ id: "essai", labelKey: "nav.clients", render: () => <p>Création</p> }));
     await setup();
     act(() => openQuickCreate("essai"));
     expect(screen.getByText("Création")).toBeInTheDocument();
@@ -234,7 +230,6 @@ describe("a restore that succeeded", () => {
     await tick(RESTORE_MIN_MS);
     expect(page()).toBeInTheDocument();
     expect(screen.queryByText("Création")).toBeNull();
-    unregister();
   });
 });
 

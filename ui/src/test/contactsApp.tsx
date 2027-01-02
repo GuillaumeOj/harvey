@@ -4,7 +4,7 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { mockWindows } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, vi } from "vitest";
+import { beforeAll, expect, vi } from "vitest";
 import { createAppRouter } from "@/app/routes";
 import { resetRegistry } from "@/components/editor/autosave/registry";
 import { resetToasts } from "@/components/ui-kit/toast/store";
@@ -17,7 +17,13 @@ import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/comma
 import { createQueryClient } from "@/lib/query/client";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
-import { teardownTauriMocks } from "./tauri";
+import { teardownTauriMocks, unmount } from "./tauri";
+
+/**
+ * The notes of a contact page are loaded on demand, with the editor: several seconds the first time. Loaded before the
+ * tests of every file that uses this helper, or the end of it would update the page outside `act`, in any of them.
+ */
+beforeAll(() => import("@/features/contacts/detail/NotesSection"), 30_000);
 
 function Invalidation() {
   useEntityChangedInvalidation();
@@ -93,9 +99,10 @@ export function stubGridViewport(width: () => number = () => 1200): void {
 export function setUpContactsApp(): () => Promise<void> {
   window.innerWidth = 1200;
   mockWindows("main");
-  // Removing the modals closes the one a test left open: the host outlives the render.
   const unregister = registerContactModals();
   return async () => {
+    unmount();
+    // The registry of the modals is module state: it outlives the render.
     unregister();
     resetListViewState();
     resetFieldAutosaves();

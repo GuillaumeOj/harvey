@@ -1,6 +1,6 @@
 // A restore (#66) under the contact pages: what they keep outside the query cache must not reach the restored database.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/bindings";
 import { flushAll, installFlushListeners } from "@/components/editor/autosave/registry";
 import { getToasts, runAction } from "@/components/ui-kit/toast/store";
@@ -19,9 +19,6 @@ let server: FakeContacts;
 let tearDown: () => Promise<void>;
 let uninstall: () => void;
 
-// The page loads the editor on demand: a loaded machine may need more than a second for the first import.
-beforeAll(() => import("./detail/NotesSection"));
-
 beforeEach(() => {
   server = new FakeContacts();
   server.persons.set("p1", person({ first_name: "Hélène", last_name: "Aubry", profession: "Gérante" }));
@@ -38,7 +35,8 @@ afterEach(async () => {
 /** The app on the person's page, after what `first` does there; then fake timers. */
 async function open(first?: (user: User) => Promise<void>) {
   const app = await renderContactsApp("/personnes/p1", { withRestore: true });
-  await screen.findByRole("textbox", { name: "Notes" });
+  // The first editor of the file takes seconds to mount on a loaded machine.
+  await screen.findByRole("textbox", { name: "Notes" }, { timeout: 10_000 });
   await first?.(app.user);
   vi.useFakeTimers();
   await tick(0);
@@ -54,8 +52,12 @@ const restored = async (...records: Person[]) => {
   server.persons = new Map(records.map((record) => [record.id, record]));
   await emitRestored();
 };
-const field = (name = "Profession") => screen.getByRole("textbox", { name });
-const type = (text: string, name?: string) => fireEvent.change(field(name), { target: { value: text } });
+const field = (name: string | RegExp = "Profession") => screen.getByRole("textbox", { name });
+/**
+ * Without `user-event`, which sends a `change` of its own when a field it typed in loses the focus: the restore takes
+ * the focus while `act` flushes, and that event would nest another `act` there.
+ */
+const type = (text: string, name?: string | RegExp) => fireEvent.change(field(name), { target: { value: text } });
 const patches = () => server.of("person_update").map((args) => args.patch);
 const messages = () => getToasts().map((item) => item.message);
 const old = () => person({ first_name: "Hélène", last_name: "Aubry", profession: "Ancienne" });
@@ -67,7 +69,7 @@ const show = async (router: Awaited<ReturnType<typeof open>>["router"]) => {
 describe("the unsaved fields of an open page", () => {
   it("are never saved after a success: not on a timer, a blur, a flush or the unmount", async () => {
     const { router } = await open();
-    field().focus();
+    act(() => field().focus());
     type("Architecte");
     await maintenance(true);
     window.dispatchEvent(new Event("pagehide"));
@@ -91,7 +93,7 @@ describe("the unsaved fields of an open page", () => {
   it("are intact after a failure, then saved", async () => {
     await open();
     const input = field();
-    input.focus();
+    act(() => input.focus());
     type("Architecte");
     await maintenance(true);
     await tick(LONG_MS);
@@ -227,7 +229,7 @@ describe("the toasts", () => {
       await chooseAction(user, "Archiver");
       await waitFor(() => expect(getToasts()).toHaveLength(1));
       release = server.hold("person_restore");
-      void runAction(getToasts()[0]?.id ?? "");
+      act(() => void runAction(getToasts()[0]?.id ?? ""));
     });
     await maintenance(true);
     await restored(old());
@@ -243,7 +245,8 @@ it("a creation answered after the restore neither says so nor opens its page", a
     await user.keyboard("{Meta>}n{/Meta}");
     await screen.findByRole("dialog", { name: "Nouvelle personne" });
     release = server.hold("person_create");
-    await user.keyboard("Zola{Enter}");
+    type("Zola", /^Nom/);
+    await user.keyboard("{Enter}");
     await waitFor(() => expect(server.of("person_create")).toHaveLength(1));
   });
   await maintenance(true);

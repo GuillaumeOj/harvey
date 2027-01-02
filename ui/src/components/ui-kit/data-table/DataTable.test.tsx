@@ -340,7 +340,7 @@ describe("DataTable: quick search", () => {
   it("`↓` from the field moves to the first row; ⌘F comes back to the field", async () => {
     const { user } = renderTable();
     await waitRows();
-    search().focus();
+    act(() => search().focus());
     await user.keyboard("{ArrowDown}");
     expect(bodyRows()[0]).toHaveFocus();
     act(() => void dispatchShortcut("filter", "keyboard"));
@@ -849,11 +849,11 @@ describe("DataTable: focus is never dropped (review fixes)", () => {
     await waitRows();
     act(() => (bodyRows()[0] as HTMLElement).focus());
     await user.keyboard("{ArrowUp}{Home}");
-    search().focus();
+    act(() => search().focus());
     await user.keyboard("{ArrowDown}");
     expect(bodyRows()[0]).toHaveFocus();
     await user.keyboard("{ArrowUp}");
-    search().focus();
+    act(() => search().focus());
     await user.type(search(), "del");
     await waitFor(() => expect(names()).toEqual(["Cabinet Delmas"]));
     expect(search()).toHaveFocus();

@@ -1,11 +1,15 @@
 import { BlockNoteView } from "@blocknote/shadcn";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeEditor, unmountEditors } from "@/test/editor";
 import { focusToolbar, HarveyFormattingToolbar } from "./FormattingToolbar";
 import { markEditorPortal } from "./shortcut-scope";
 
-afterEach(unmountEditors);
+afterEach(() => {
+  // Unmount first: the editor going away would update a mounted view.
+  cleanup();
+  unmountEditors();
+});
 
 function setup() {
   const editor = makeEditor();
@@ -45,7 +49,7 @@ describe("HarveyFormattingToolbar", () => {
     const toolbar = screen.getByRole("toolbar");
     const buttons = Array.from(toolbar.querySelectorAll<HTMLElement>("button:not([disabled])"));
     expect(buttons.length).toBeGreaterThan(4);
-    buttons[0]?.focus();
+    act(() => buttons[0]?.focus());
     const key = (name: string) => fireEvent.keyDown(document.activeElement as Element, { key: name });
     key("ArrowRight");
     expect(document.activeElement).toBe(buttons[1]);
@@ -62,7 +66,7 @@ describe("HarveyFormattingToolbar", () => {
 
   it("⌥F10 focus helper finds the open toolbar and reports it", () => {
     const { container } = setup();
-    expect(focusToolbar(container)).toBe(true);
+    act(() => expect(focusToolbar(container)).toBe(true));
     expect(document.activeElement?.closest("[role=toolbar]")).not.toBeNull();
   });
 

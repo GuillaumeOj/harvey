@@ -1,11 +1,11 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/bindings";
 import { flushAll, installFlushListeners, sessionCount } from "@/components/editor/autosave/registry";
 import type { EditorDocument } from "@/components/editor/schema";
 import { doc, texts } from "@/test/autosave";
 import { affiliation, company, contactPoint, FakeContacts, person } from "@/test/contacts";
-import { chooseAction, renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
+import { chooseAction, pause, renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
 import { typeAtEnd } from "@/test/editor";
 
 let server: FakeContacts;
@@ -13,9 +13,6 @@ let tearDown: () => Promise<void>;
 let uninstall: (() => void) | undefined;
 
 const IDENTITY = "contacts.person_identity_fields_enabled";
-
-// The page loads the editor on demand: a loaded machine may need many seconds for the first import.
-beforeAll(() => import("./NotesSection"), 30_000);
 
 beforeEach(() => {
   server = new FakeContacts();
@@ -237,7 +234,7 @@ describe("the fields", () => {
     const website = await input("Site web");
     expect(screen.queryByRole("link", { name: /Ouvrir le site/ })).not.toBeInTheDocument();
     await user.type(website, "aubry.exemple.fr");
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await pause(700);
     expect(patches("company_update")).toEqual([]);
     await user.tab();
     await user.click(await screen.findByRole("link", { name: /Ouvrir le site/ }));
@@ -354,14 +351,14 @@ describe("the optional identity fields", () => {
     expect(screen.queryByText(HINT)).not.toBeInTheDocument();
     await user.clear(date);
     await user.type(date, "05/09/19");
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await pause(700);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("Cette date n’existe pas");
     await flushAll();
     expect(patches()).toEqual([]);
     await user.type(date, "79");
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await pause(700);
     expect(patches()).toEqual([]);
     await user.tab();
     await waitFor(() => expect(patches()).toEqual([{ birth_date: "1979-09-05" }]));

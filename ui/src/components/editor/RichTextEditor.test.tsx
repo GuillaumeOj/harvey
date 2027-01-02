@@ -409,7 +409,7 @@ describe("RichTextEditor: paste notice and announcements", () => {
       });
     });
     const notice = container.querySelector(".harvey-notice") as HTMLElement;
-    await vi.waitFor(() => expect(notice.textContent).toBe("Images distantes retirées · 1 lien non autorisé retiré"));
+    await waitFor(() => expect(notice.textContent).toBe("Images distantes retirées · 1 lien non autorisé retiré"));
     typeAtEnd(box, "!");
     expect(notice.textContent).toBe("");
   });

@@ -1,7 +1,7 @@
 // « Fiche client » on the pages of a person and a company, in the whole app.
 import { act, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClientLink_Serialize } from "@/bindings";
 import { events } from "@/lib/ipc";
 import { tag } from "@/test/clients";
@@ -11,9 +11,6 @@ import { renderContactsApp } from "@/test/contactsApp";
 
 let app: FakeApp;
 let tearDown: () => Promise<void>;
-
-// The record pages load the editor on demand.
-beforeAll(() => import("../contacts/detail/NotesSection"), 30_000);
 
 beforeEach(() => {
   app = new FakeApp();
@@ -50,7 +47,8 @@ describe.each([
 
   it("shows the stage, the status and the way to the record", async () => {
     set(link());
-    await renderContactsApp(path);
+    // Settled: the second read of a page just opened would land during the audit.
+    const { client } = await renderContactsApp(path, { settled: true });
     const open = await screen.findByRole("link", { name: "Ouvrir la fiche prospect" });
     expect(open).toHaveAttribute("href", "/clients/k1");
     expect(screen.getByText("Prospect", { selector: "span" })).toBeInTheDocument();
@@ -59,6 +57,9 @@ describe.each([
     expect(screen.queryByRole("button", { name: /Faire de ce contact/ })).toBeNull();
     const titles = headings();
     expect(titles.indexOf("Fiche client")).toBe(titles.indexOf(after) - 1);
+    // The audit also waits for the editor, which mounts late, and for what the dialogs read, which shows nowhere.
+    await screen.findByRole("textbox", { name: "Notes" }, { timeout: 10_000 });
+    await waitFor(() => expect(client.isFetching()).toBe(0));
     expect((await axe.run(await section(), { rules: { "color-contrast": { enabled: false } } })).violations).toEqual(
       [],
     );

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { CalendarClockIcon, HashIcon } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useShortcutHandler, useShortcutListener } from "@/app/shortcuts";
-import { teardownTauriMocks } from "@/test/tauri";
+import { teardownTauriMocks, unmount } from "@/test/tauri";
 import { OnboardingGate } from "./OnboardingGate";
 import { registerOnboardingStep, type StepProps } from "./registry";
 import { info, makeState, mockOnboarding, renderWithClient } from "./testing";
@@ -54,6 +54,7 @@ beforeEach(() => {
   ];
 });
 afterEach(async () => {
+  unmount();
   for (const remove of removers) remove();
   await teardownTauriMocks();
   vi.restoreAllMocks();

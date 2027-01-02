@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/bindings";
 import { affiliation, company, contactPoint, FakeContacts, person, role } from "@/test/contacts";
 import { renderContactsApp, setUpContactsApp, stubGridViewport } from "@/test/contactsApp";
@@ -12,8 +12,6 @@ const ATELIER = { id: "c1", display_name: "Atelier Aubry", archived: false };
 const SCI = { id: "c2", display_name: "SCI des Tilleuls", archived: false };
 
 const manager = affiliation({ id: "a1", person: HELENE, company: ATELIER, start_date: "2021-03-01" });
-
-beforeAll(() => import("../NotesSection"));
 
 beforeEach(() => {
   server = new FakeContacts();
