@@ -45,10 +45,24 @@ export interface RecordFieldProps {
   aside?: ReactNode;
   /** A line under the control. */
   help?: string;
+  /**
+   * `row` (default): the label on the left, as in a card. `stacked`: above the control, in a line of values. `title`:
+   * the field of a page's heading, its label only said.
+   */
+  layout?: "row" | "stacked" | "title";
   children: (control: RecordControl) => ReactNode;
 }
 
-export function RecordField({ label, binding, required = false, width, aside, help, children }: RecordFieldProps) {
+export function RecordField({
+  label,
+  binding,
+  required = false,
+  width,
+  aside,
+  help,
+  layout = "row",
+  children,
+}: RecordFieldProps) {
   const id = useId();
   const { error, note, feedback, retry } = binding;
   const notes = note && fieldNotes(note, `${id}-note`, { disabled: false, onRetry: retry });
@@ -58,14 +72,36 @@ export function RecordField({ label, binding, required = false, width, aside, he
     .filter(Boolean)
     .join(" ");
   const state = error !== undefined ? line.error : note === "conflict" ? line.conflict : line.hover;
+  const saved = <SaveFeedback state={feedback} savingLabel={t("firm.saving")} savedLabel={t("settings.saved")} />;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-x-2 @lg:grid-cols-[10.5rem_minmax(0,1fr)_7.5rem]">
-      <label
-        htmlFor={id}
-        className="corps col-span-2 px-2 pt-1 text-muted-foreground @lg:col-span-1 @lg:px-0 @lg:pt-[0.5625rem]"
-      >
-        {label}
-      </label>
+    <div
+      className={cn(
+        layout === "row" &&
+          "grid grid-cols-[minmax(0,1fr)_7.5rem] gap-x-2 @lg:grid-cols-[10.5rem_minmax(0,1fr)_7.5rem]",
+        layout !== "row" && "flex min-w-0 flex-col",
+        layout === "title" && "w-full",
+      )}
+    >
+      {layout === "stacked" ? (
+        // « Enregistré » is beside the label: nothing moves when it shows.
+        <div className="flex items-center gap-2 px-2">
+          <label htmlFor={id} className="legende text-muted-foreground">
+            {label}
+          </label>
+          <span className="ml-auto">{saved}</span>
+        </div>
+      ) : (
+        <label
+          htmlFor={id}
+          className={cn(
+            layout === "title"
+              ? "sr-only"
+              : "corps col-span-2 px-2 pt-1 text-muted-foreground @lg:col-span-1 @lg:px-0 @lg:pt-[0.5625rem]",
+          )}
+        >
+          {label}
+        </label>
+      )}
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <div className={cn("w-full min-w-0", width)}>
@@ -95,9 +131,8 @@ export function RecordField({ label, binding, required = false, width, aside, he
           </p>
         )}
       </div>
-      <div className="flex h-9 items-center justify-end">
-        <SaveFeedback state={feedback} savingLabel={t("firm.saving")} savedLabel={t("settings.saved")} />
-      </div>
+      {layout === "row" && <div className="flex h-9 items-center justify-end">{saved}</div>}
+      {layout === "title" && <div className="flex justify-end px-2 empty:hidden">{saved}</div>}
     </div>
   );
 }
@@ -140,7 +175,8 @@ export function RecordText({
   const { value, onChange, onBlur, onKeyDown } = field.binding;
   const empty = useEmptyText(onBlur, example);
   const text = cn(
-    "corps px-2 py-[0.5625rem] wrap-anywhere whitespace-pre-wrap",
+    field.layout === "title" ? "titre-page px-2 py-1" : "corps px-2 py-[0.5625rem]",
+    "wrap-anywhere whitespace-pre-wrap",
     uppercase && "uppercase placeholder:normal-case",
   );
   return (

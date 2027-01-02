@@ -183,6 +183,8 @@ interface ChosenContactProps {
   /** The muted word after the name (« Personne », « Prospect »). */
   detail: string;
   archived: boolean;
+  /** The pill: « Archivée » for a person or a company, « Archivé » for a client. */
+  feminine?: boolean;
   onChange: () => void;
   /** A line under the row. */
   help?: string;
@@ -198,7 +200,7 @@ function ChosenError({ id, name }: { id: string; name: string }) {
 }
 
 export function ChosenContact(props: ChosenContactProps) {
-  const { label, kind, name, detail, archived, onChange, help, field, buttonRef } = props;
+  const { label, kind, name, detail, archived, feminine = true, onChange, help, field, buttonRef } = props;
   const id = useId();
   const Icon = ENTITY_ICONS[kind];
   return (
@@ -215,7 +217,11 @@ export function ChosenContact(props: ChosenContactProps) {
       <div className="flex min-h-12 items-center gap-2 rounded-(--rayon-petit) border border-border bg-background pr-1 pl-3">
         <Icon className={cn(ICON, "text-muted-foreground")} aria-hidden="true" />
         <span className="corps-fort truncate">{name}</span>
-        {archived && <span className={ARCHIVED_PILL}>{t("table.archived.badge.feminine")}</span>}
+        {archived && (
+          <span className={ARCHIVED_PILL}>
+            {t(feminine ? "table.archived.badge.feminine" : "table.archived.badge")}
+          </span>
+        )}
         <span className="corps shrink-0 text-muted-foreground">{detail}</span>
         <button ref={buttonRef} type="button" className={cn(TEXT_BUTTON, "ml-auto shrink-0")} onClick={onChange}>
           {t("clients.create.change")}

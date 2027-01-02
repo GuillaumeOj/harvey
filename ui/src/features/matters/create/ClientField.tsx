@@ -41,6 +41,7 @@ function Chosen({ client, onChange }: ChosenProps) {
       name={client.name}
       detail={t(`clients.stage.${client.stage}`)}
       archived={read.data != null && read.data.archived_at !== null}
+      feminine={false}
       help={t("matters.new.client_fixed")}
       field="client_id"
       buttonRef={field.ref}

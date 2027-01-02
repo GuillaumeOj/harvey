@@ -44,6 +44,7 @@ function placeholder<const P extends string>(path: P, titleKey: MessageKey) {
 }
 
 /** One page: a tab is a child route, read by the page itself, which stays mounted from one to the other. */
+const matterRoute = createRoute({ getParentRoute: () => rootRoute, path: "/dossiers/$id", component: MatterPage });
 const clientRoute = createRoute({ getParentRoute: () => rootRoute, path: "/clients/$id", component: ClientPage });
 
 const routeTree = rootRoute.addChildren([
@@ -64,7 +65,7 @@ const routeTree = rootRoute.addChildren([
     (item) => !["/", "/clients", "/prospects", "/personnes", "/societes", "/dossiers"].includes(item.to),
   ).map((item) => placeholder(item.to, item.labelKey)),
   clientRoute.addChildren([createRoute({ getParentRoute: () => clientRoute, path: "$tab" })]),
-  createRoute({ getParentRoute: () => rootRoute, path: "/dossiers/$id", component: MatterPage }),
+  matterRoute.addChildren([createRoute({ getParentRoute: () => matterRoute, path: "$tab" })]),
   createRoute({ getParentRoute: () => rootRoute, path: "/personnes/$id", component: PersonPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/societes/$id", component: CompanyPage }),
   placeholder("/validations", "nav.validations"),

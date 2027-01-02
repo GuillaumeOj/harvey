@@ -10,11 +10,12 @@ import { buttonVariants } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
-import { type DeletableEntity, scopeId } from "../keys";
+import { type RecordEntity, scopeId } from "../keys";
 import { RECORD } from "./entity";
 
-export function GonePage({ entity, id }: { entity: DeletableEntity; id: string }) {
-  const { section, list, back } = RECORD[entity];
+export function GonePage({ entity, id }: { entity: RecordEntity; id: string }) {
+  // The entry of an entity has its words; that of a client does for both stages.
+  const { section, list, back, gone } = RECORD[entity];
   const key = scopeId({ entity, id });
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [session, setSession] = useState<AutosaveSession>();
@@ -57,7 +58,7 @@ export function GonePage({ entity, id }: { entity: DeletableEntity; id: string }
         )
       }
     >
-      <p className="corps mt-3 text-muted-foreground">{t("contacts.gone.text")}</p>
+      <p className="corps mt-3 text-muted-foreground">{t(gone)}</p>
       <Link to={list} className={cn(buttonVariants(), "mt-6 focus-visible:ring-0", FOCUS_RING)}>
         {t(back)}
       </Link>
