@@ -96,6 +96,16 @@ describe("a refused creation", () => {
     expect(automatic({ refusal, preview: NONE })).toMatchObject({ kind: "missing", refused: true });
   });
 
+  it("still says all that the preview lacked: the server names the first lack only", () => {
+    const both = answer({ errors: [AREA_CODE, CLIENT_CODE] });
+    const client = { kind: "client_without_code", clientId: "k1", name: "Hélène Aubry" };
+    const all = { kind: "missing", missing: [{ kind: "area_required" }, client], refused: true };
+    expect(automatic({ refusal, preview: both })).toEqual(all);
+    // That of the previous choice says nothing of this one.
+    const previous = { ...both, isPlaceholderData: true };
+    expect(automatic({ refusal, preview: previous })).toEqual({ ...all, missing: [{ kind: "area_required" }] });
+  });
+
   it("gives way to a newer preview, and keeps its tone while something is still missing", () => {
     expect(automatic({ refusal, preview: { ...PREVIEW, dataUpdatedAt: 300 } })).toMatchObject({ kind: "preview" });
     const still = answer({ errors: [AREA_CODE] }, { dataUpdatedAt: 300 });

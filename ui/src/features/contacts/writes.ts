@@ -49,6 +49,20 @@ export function referenceMissing(client: QueryClient, field: string): IpcError {
   return new IpcError({ kind: "validation", field, key: "reference_missing" });
 }
 
+/**
+ * After a `not_found` that does not say what is gone: the error to show in `field` for the record sent there, `null` when
+ * it is still there.
+ */
+export async function recordMissing(ref: RecordRef<RecordEntity>, field: string): Promise<unknown> {
+  try {
+    await API[ref.entity].get(ref.id);
+    return null;
+  } catch (error) {
+    if (!isNotFound(error)) return error;
+    return new IpcError({ kind: "validation", field, key: "affiliation.party_gone" });
+  }
+}
+
 /** Puts an answer in the cache, after cancelling a refetch that may have read the row before the write. */
 export async function store<E extends RecordEntity>(
   client: QueryClient,

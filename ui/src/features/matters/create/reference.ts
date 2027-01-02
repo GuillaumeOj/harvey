@@ -74,27 +74,30 @@ function automatic({ client, area, preview, refusal }: ReferenceInput): Automati
   };
 
   const { data, isPlaceholderData } = preview;
+  // What the previous choice got or lacked says nothing of this one, but its reference stays shown meanwhile.
+  const current = isPlaceholderData ? undefined : data;
   // The server knew better than a preview from before its refusal; a newer one knows what was filled in since.
-  const outdated = data === undefined || isPlaceholderData || preview.dataUpdatedAt <= (refusal?.at ?? 0);
-  if (refused && outdated) return missing([refusal]);
+  if (refused && (!current || preview.dataUpdatedAt <= refusal.at)) {
+    // A refusal names the first lack only; a preview of this choice that already had it names them all.
+    const known = current?.errors ?? [];
+    return missing(known.some(({ key }) => key === refusal.key) ? known : [refusal]);
+  }
   if (preview.isError) return { kind: "failed" };
   if (data && data.reference !== null) {
     return { kind: "preview", reference: data.reference, refreshing: isPlaceholderData };
   }
-  // What the previous choice lacked says nothing of this one.
-  if (!data || isPlaceholderData) return { kind: "loading" };
-  return data.errors.length > 0 ? missing(data.errors) : { kind: "failed" };
+  if (!current) return { kind: "loading" };
+  return current.errors.length > 0 ? missing(current.errors) : { kind: "failed" };
 }
 
 /** What the reference block shows. */
 export function referenceState(input: ReferenceInput): ReferenceState {
   const { draft } = input;
   const state = automatic(input);
-  if (draft.mode === "automatic") return { automatic: state, field: null, hint: "automatic" };
   const followed = state.kind === "preview" ? state.reference : "";
   return {
     automatic: state,
-    field: { text: draft.text ?? followed, edited: draft.text !== null },
+    field: draft.mode === "manual" ? { text: draft.text ?? followed, edited: draft.text !== null } : null,
     hint: sentReference(draft) === undefined ? "automatic" : "manual",
   };
 }

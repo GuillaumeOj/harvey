@@ -1,7 +1,6 @@
 // A fake backend of the matter and party commands (#70, #71, #73) for the tests of `features/matters`: versions, stale
 // writes, and hooks to hold or fail a call.
 import { QueryClient } from "@tanstack/react-query";
-import { mockIPC } from "@tauri-apps/api/mocks";
 import type {
   AreaTag_Serialize,
   MatterListFilter_Deserialize,
@@ -15,6 +14,7 @@ import type {
 import { type Client, detailKey, type Matter } from "@/features/contacts/keys";
 import { clientRecord } from "./clients";
 import { role } from "./contacts";
+import { type Args, FakeBackend } from "./fakeBackend";
 
 const STAMP = "2026-12-30T10:00:00.000Z";
 
@@ -92,11 +92,7 @@ function matterRow(record: Matter): MatterRow_Serialize {
   };
 }
 
-type Args = Record<string, unknown>;
-/** Runs before a command answers: throw to fail it, return a promise to hold it. */
-type Before = (args: Args) => unknown;
-
-export class FakeMatters {
+export class FakeMatters extends FakeBackend {
   matters = new Map<string, Matter>();
   parties = new Map<string, MatterParty_Serialize>();
   clients = new Map<string, Client>([["k1", clientRecord({ stage: "client" })]]);
@@ -109,13 +105,6 @@ export class FakeMatters {
     next_value: 2,
     errors: [],
   });
-  calls: { cmd: string; args: Args }[] = [];
-  private queued = new Map<string, Before[]>();
-  private version = 0;
-
-  constructor() {
-    mockIPC((cmd, args) => this.handle(cmd, (args ?? {}) as Args), { shouldMockEvents: true });
-  }
 
   add(...records: Matter[]): void {
     for (const record of records) this.matters.set(record.id, record);
@@ -133,36 +122,6 @@ export class FakeMatters {
     return client;
   }
 
-  /** Once, before the next `cmd`. */
-  before(cmd: string, hook: Before): void {
-    this.queued.set(cmd, [...(this.queued.get(cmd) ?? []), hook]);
-  }
-
-  fail(cmd: string, error: object = { kind: "storage" }): void {
-    this.before(cmd, () => {
-      throw error;
-    });
-  }
-
-  /** Holds the next `cmd` until the returned function is called. */
-  hold(cmd: string): () => void {
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    this.before(cmd, () => held);
-    return release;
-  }
-
-  of(cmd: string): Args[] {
-    return this.calls.filter((c) => c.cmd === cmd).map((c) => c.args);
-  }
-
-  private stamp(): string {
-    this.version += 1;
-    return `2026-12-30T11:00:00.${String(this.version).padStart(3, "0")}Z`;
-  }
-
   /** A write, from this window or elsewhere: it makes a new version. */
   change(id: string, fields: Partial<Matter>): Matter {
     const next = { ...(this.matters.get(id) as Matter), ...fields, updated_at: this.stamp() };
@@ -176,10 +135,7 @@ export class FakeMatters {
     return structuredClone(next);
   }
 
-  async handle(cmd: string, args: Args): Promise<unknown> {
-    this.calls.push({ cmd, args });
-    const hook = this.queued.get(cmd)?.shift();
-    if (hook) await hook(args);
+  protected answer(cmd: string, args: Args): unknown {
     const id = args.id as string;
     if (cmd === "main__ref_list") return structuredClone(this.refs[args.list as RefList] ?? []);
     if (cmd === "person_get" || cmd === "company_get") {

@@ -26,6 +26,7 @@ describe("the matter mention source", () => {
     expect(await provider.search("divorce", ["matter"], { ...options, includeArchived: false })).toEqual([
       { ...live, archived: false },
     ]);
+    expect(server.of("matter_list")[0]?.filter).toMatchObject({ sort: "reference", direction: "desc", limit: 5 });
     const all = await provider.search("divorce", ["matter"], { ...options, includeArchived: true });
     expect(all.map(({ id, archived }) => [id, archived])).toEqual([
       ["m1", false],

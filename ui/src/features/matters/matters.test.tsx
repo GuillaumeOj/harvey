@@ -285,12 +285,12 @@ describe("the archive of a client", () => {
     expect(client.getQueryData(detailKey({ entity: "client", id: "k1" }))).toMatchObject({ archived_at: null });
   });
 
-  it("reads the shown matter and the lists again", async () => {
+  it("reads the shown matter again, and leaves the lists to the events", async () => {
     const view = render(() => ({ one: useMatter("m1"), list: useMatterList() }));
     await waitFor(() => expect(view.result.current.list.data).toHaveLength(1));
     await act(async () => void (await archiveClient(client, "k1", true)));
-    await waitFor(() => expect(view.result.current.list.data).toHaveLength(0));
     await waitFor(() => expect(view.result.current.one.data?.updated_at).toBe(server.matters.get("m1")?.updated_at));
+    expect(server.of("matter_list")).toHaveLength(1);
   });
 
   it("alone: no matter moves nor is read again", async () => {

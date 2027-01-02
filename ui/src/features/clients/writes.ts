@@ -23,7 +23,7 @@ export const updateClient = (
 
 /**
  * The matters that a client's command archived or restored: its answer holds the client only. Those in the cache follow
- * at once, then are read again with the lists.
+ * at once and are read again for their version; the lists wait for the `entity_changed`, as after any write.
  */
 async function mattersMoved(client: QueryClient, ids: readonly string[], archivedAt: string | null): Promise<void> {
   if (ids.length === 0) return;
@@ -33,7 +33,7 @@ async function mattersMoved(client: QueryClient, ids: readonly string[], archive
     client.setQueryData<Matter>(queryKey, (matter) => matter && { ...matter, archived_at: archivedAt });
   }
   // Not awaited: the write is done, and a read that fails says so where it shows.
-  void client.invalidateQueries({ queryKey: ["matter"] });
+  for (const queryKey of keys) void client.invalidateQueries({ queryKey, exact: true });
 }
 
 /** Archives a client and, when asked, its open matters. The answer names those: « Annuler » restores them. */

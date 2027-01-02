@@ -54,6 +54,7 @@ export const API: { [E in RecordEntity]: Api<E> } = {
     create: (input) => unwrapRecord(commands.clientCreate(input)),
     get: (id) => unwrapRecord(commands.clientGet(id)),
     update: (id, patch, expected) => unwrapRecord(commands.clientUpdate(id, patch, expected)),
+    // The record alone: `archiveClient` and `restoreClient` (clients/writes.ts) take its matters along.
     archive: async (id) => (await unwrapRecord(commands.clientArchive(id, false))).client,
     restore: (id) => unwrapRecord(commands.clientRestore(id, [])),
   },

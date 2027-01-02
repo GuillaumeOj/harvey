@@ -2,11 +2,10 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { MatterCreate_Deserialize, MatterPatch_Deserialize } from "@/bindings";
-import { commands, IpcError, unwrap } from "@/lib/ipc";
-import { API } from "../contacts/api";
+import { commands, unwrap } from "@/lib/ipc";
 import { isNotFound } from "../contacts/errors";
 import type { RecordRef } from "../contacts/keys";
-import { referenceMissing, updateRecord, useCreateRecord, useRecordWrites } from "../contacts/writes";
+import { recordMissing, referenceMissing, updateRecord, useCreateRecord, useRecordWrites } from "../contacts/writes";
 
 export const matterRef = (id: string): RecordRef<"matter"> => ({ entity: "matter", id });
 
@@ -36,16 +35,16 @@ export async function explainCreateMissing(
   error: unknown,
 ): Promise<unknown> {
   if (!isNotFound(error)) return error;
-  try {
-    await API.client.get(input.client_id);
-    const area = input.practice_area_id;
-    if (area) {
+  const clientGone = await recordMissing({ entity: "client", id: input.client_id }, "client_id");
+  if (clientGone !== null) return clientGone;
+  const area = input.practice_area_id;
+  if (area) {
+    try {
       const areas = await unwrap(commands.mainRefList("practice_area"));
       if (!areas.some(({ id }) => id === area)) return referenceMissing(client, "practice_area_id");
+    } catch (unread) {
+      return unread;
     }
-  } catch (unread) {
-    if (!isNotFound(unread)) return unread;
-    return new IpcError({ kind: "validation", field: "client_id", key: "affiliation.party_gone" });
   }
   return input.status_id ? referenceMissing(client, "status_id") : error;
 }

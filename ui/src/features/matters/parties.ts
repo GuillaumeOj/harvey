@@ -7,10 +7,9 @@ import { useMemo } from "react";
 import type { MatterPartyCreate_Deserialize, MatterPartyPatch_Deserialize } from "@/bindings";
 import { unwrapRecord } from "@/lib/databaseReplaced";
 import { commands, IpcError } from "@/lib/ipc";
-import { API } from "../contacts/api";
 import { isNotFound, isStale } from "../contacts/errors";
 import type { ContactEntity } from "../contacts/keys";
-import { inScope, referenceMissing } from "../contacts/writes";
+import { inScope, recordMissing, referenceMissing } from "../contacts/writes";
 import { type MatterParty, partiesKey } from "./queries";
 
 const inPartiesScope = <T>(client: QueryClient, matterId: string, write: () => Promise<T>) =>
@@ -23,12 +22,13 @@ async function change(
 ): Promise<void> {
   const queryKey = partiesKey(matterId);
   await client.cancelQueries({ queryKey, exact: true });
-  if (client.getQueryData(queryKey) === undefined) {
+  const parties = client.getQueryData<MatterParty[]>(queryKey);
+  if (parties === undefined) {
     // Nothing to change. The first read, which may have been from before the write, starts again.
     void client.invalidateQueries({ queryKey, exact: true });
     return;
   }
-  client.setQueryData<MatterParty[]>(queryKey, (parties) => parties && next(parties));
+  client.setQueryData(queryKey, next(parties));
 }
 
 /** The stored parties, read again into the cache. */
@@ -109,13 +109,8 @@ export async function explainPartyMissing(client: QueryClient, sent: SentParty, 
   for (const entity of ["person", "company"] satisfies ContactEntity[]) {
     const field = `${entity}_id` as const;
     const id = sent[field];
-    if (!id) continue;
-    try {
-      await API[entity].get(id);
-    } catch (unread) {
-      if (!isNotFound(unread)) return unread;
-      return new IpcError({ kind: "validation", field, key: "affiliation.party_gone" });
-    }
+    const gone = id ? await recordMissing({ entity, id }, field) : null;
+    if (gone !== null) return gone;
   }
   return sent.role_id ? referenceMissing(client, "role_id") : error;
 }

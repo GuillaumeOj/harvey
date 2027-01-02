@@ -9,7 +9,8 @@ import { isObject, type JsonObject, mapDocumentInline } from "../links";
 import { isMentionId } from "./ids";
 
 const ENTITIES: readonly unknown[] = ["person", "company", "matter"];
-const MAX_LABEL_CHARS = 200;
+/** The longest label Rust stores, in characters (code points). */
+export const MAX_LABEL_CHARS = 200;
 const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export const isValidDate = (value: unknown): boolean => {
