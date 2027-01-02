@@ -231,6 +231,8 @@ export const commands = {
 	matterArchive: (id: string, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_archive", { id }, options)),
 	/**  Restores the archived matter `id`. */
 	matterRestore: (id: string, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_restore", { id }, options)),
+	/**  A new matter with the set-up of the matter `id`, and its parties if asked. */
+	matterDuplicate: (id: string, input: MatterDuplicate_Deserialize, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_duplicate", { id, input }, options)),
 	/**  The reference a matter created now for this client and this practice area would get, or what it lacks. It only reads. */
 	matterReferencePreview: (clientId: string | null, practiceAreaId: string | null, options?: InvokeOptions) => typedError<NumberingPreview_Serialize, AppError>(__TAURI_INVOKE("matter_reference_preview", { clientId, practiceAreaId }, options)),
 	/**  The parties of the matter `matter_id`, archived or not, by position. */
@@ -1915,6 +1917,37 @@ export type MatterCreate_Serialize = {
 	/**  Generated when left out or blank. */
 	reference: string | null,
 	summary: RichTextDocument | null,
+};
+
+/**  A new matter made from another one (#75). `Debug` shows the client's id only. */
+export type MatterDuplicate = MatterDuplicate_Serialize | MatterDuplicate_Deserialize;
+
+/**  A new matter made from another one (#75). `Debug` shows the client's id only. */
+export type MatterDuplicate_Deserialize = {
+	/**  The title of the new matter. */
+	title: string,
+	/**  Its client: that of the source or another. */
+	client_id: string,
+	/**  Left out or blank is none, never that of the source. */
+	practice_area_id?: string | null,
+	/**  Whether the parties of the source are copied. */
+	copy_parties: boolean,
+	/**  Whether its fee agreement is. Nothing reads it before #91. */
+	copy_fee_agreement?: boolean,
+};
+
+/**  A new matter made from another one (#75). `Debug` shows the client's id only. */
+export type MatterDuplicate_Serialize = {
+	/**  The title of the new matter. */
+	title: string,
+	/**  Its client: that of the source or another. */
+	client_id: string,
+	/**  Left out or blank is none, never that of the source. */
+	practice_area_id: string | null,
+	/**  Whether the parties of the source are copied. */
+	copy_parties: boolean,
+	/**  Whether its fee agreement is. Nothing reads it before #91. */
+	copy_fee_agreement: boolean,
 };
 
 /**  The client of a [`MatterRow`]. `Debug` shows the id only. */

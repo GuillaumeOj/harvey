@@ -648,7 +648,7 @@ All commands typed with `specta`; bindings generated into `ui/src/bindings.ts`; 
 | Reference | `ref_list(list)`, `ref_create/update/reorder/deactivate/delete` |
 | Mentions | `mention_resolve(targets)` (#51): the current label of each `@` mention (`present`, `deleted`, `unknown`), at most 1 000 targets, read-only, main window only |
 | Numbering | `numbering_get(target)`, `numbering_update`, `numbering_preview`, `numbering_set_next` |
-| Matters | `matter_list/get/create/update/archive/restore`, `matter_reference_preview(client_id?, practice_area_id?)` (#70): the next reference or what it lacks, read-only; `matter_party_list/add/update/remove` (#71), `matter_pin/unpin` |
+| Matters | `matter_list/get/create/update/archive/restore`, `matter_duplicate(id, input)` (#75): a new matter with the title, client and practice area of `input`, a new reference and, if asked, the parties of `id` (main window only), `matter_reference_preview(client_id?, practice_area_id?)` (#70): the next reference or what it lacks, read-only; `matter_party_list/add/update/remove` (#71), `matter_pin/unpin` |
 | Notes | `note_list(filter)`, `note_create/update/delete` |
 | Files | `file_pick(owner)` (native picker in Rust), `file_drop(token, owner)`, `file_link_open/reveal/quicklook/relink/remove`, `file_link_check` |
 | Time | `timer_get/start/pause/resume/stop`, `time_entry_list/create/update/delete` (unbilled only), `time_unbilled`, `time_unassigned` |

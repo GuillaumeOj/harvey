@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { RefValue } from "@/bindings";
 import { IpcError } from "@/lib/ipc";
+import { CheckboxField } from "./CheckboxField";
 import { Form } from "./Form";
 import { mapAppErrorToForm } from "./mapAppErrorToForm";
 import { DateField, DurationField, MoneyField, TimeField } from "./ParsedFields";
@@ -15,6 +16,7 @@ import { RefValuePicker } from "./RefValuePicker";
 import { RichTextSlot } from "./RichTextSlot";
 import { SelectField } from "./SelectField";
 import { centsSchema, localDateSchema, secondsSchema, timeSchema } from "./schemas";
+import { TextareaField } from "./TextareaField";
 import { TextField } from "./TextField";
 import { ToggleField } from "./ToggleField";
 
@@ -580,6 +582,43 @@ describe("server errors", () => {
     await waitFor(() =>
       expect(document.getElementById(screen.getByText("Note").getAttribute("for") ?? "")).toHaveFocus(),
     );
+  });
+});
+
+describe("CheckboxField and TextareaField", () => {
+  it("the checkbox shows the server's error, and is described by it", async () => {
+    let form!: ReturnType<typeof useForm<Values>>;
+    render(
+      <Harness
+        defaults={{ copy: true }}
+        onForm={(f) => {
+          form = f;
+        }}
+      >
+        <CheckboxField name="copy" label="Copier" detail="Avec les notes." />
+      </Harness>,
+    );
+    const error = new IpcError({ kind: "validation", field: "copy", key: "ref.inactive" });
+    act(() => {
+      expect(mapAppErrorToForm(error, form)).toBe(true);
+    });
+    const checkbox = screen.getByRole("checkbox", { name: "Copier" });
+    await waitFor(() => expect(checkbox).toHaveAttribute("aria-invalid", "true"));
+    expect(checkbox).toHaveAccessibleDescription(/^Avec les notes\. Erreur\s?:.*désactivée/);
+  });
+
+  it("the textarea shows its notes", () => {
+    render(
+      <Harness defaults={{ text: "" }}>
+        <TextareaField
+          name="text"
+          label="Motif"
+          maxLength={10}
+          notes={{ ids: ["note"], content: <p id="note">À relire.</p> }}
+        />
+      </Harness>,
+    );
+    expect(screen.getByRole("textbox", { name: /^Motif/ })).toHaveAccessibleDescription(/À relire\./);
   });
 });
 

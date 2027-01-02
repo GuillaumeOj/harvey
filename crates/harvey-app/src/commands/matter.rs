@@ -4,7 +4,7 @@
 //! The commands belong to the main window (`capabilities/main.json`).
 
 use harvey_core::matters::{
-    Matter, MatterCreate, MatterListFilter, MatterPage, MatterPatch, MatterService,
+    Matter, MatterCreate, MatterDuplicate, MatterListFilter, MatterPage, MatterPatch, MatterService,
 };
 use harvey_core::numbering::NumberingPreview;
 use harvey_core::{Id, UtcInstant};
@@ -73,6 +73,17 @@ pub async fn matter_restore(startup: State<'_, Startup>, id: Id) -> Result<Matte
     Ok(service(&startup).await?.restore(id).await?)
 }
 
+/// A new matter with the set-up of the matter `id`, and its parties if asked.
+#[tauri::command]
+#[specta::specta]
+pub async fn matter_duplicate(
+    startup: State<'_, Startup>,
+    id: Id,
+    input: MatterDuplicate,
+) -> Result<Matter, AppError> {
+    Ok(service(&startup).await?.duplicate(id, input).await?)
+}
+
 /// The reference a matter created now for this client and this practice area would get, or what it lacks. It only reads.
 #[tauri::command]
 #[specta::specta]
@@ -94,6 +105,8 @@ mod tests {
 
     use super::*;
     use crate::commands::client::{client_archive, client_create};
+    use crate::commands::matter_party::{matter_party_add, matter_party_list};
+    use crate::commands::reference::ref_list;
     use crate::commands::test_support::{Fixture, json_of};
     use crate::events::EntitySource;
     use crate::test_support::parse;
@@ -185,6 +198,53 @@ mod tests {
         assert_eq!(
             create(&f, client_id, "Bail").await.err(),
             Some(AppError::validation("client_id", "matter.client_archived"))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_duplicate_copies_the_matter_and_its_parties() {
+        let f = Fixture::new().await;
+        let client_id = client(&f).await;
+        let source = create(&f, client_id, "Divorce").await.unwrap();
+        let roles = ref_list(f.startup(), parse(json!("party_role"))).await;
+        let party = json!({ "free_name": "Inconnu", "role_id": roles.unwrap()[0].id });
+        matter_party_add(f.startup(), source.id, parse(party))
+            .await
+            .unwrap();
+        let before = f.events_for(&["matter", "matter_party"]).await.len();
+
+        let input = json!({ "title": "Copie", "client_id": client_id, "copy_parties": true });
+        let copy = matter_duplicate(f.startup(), source.id, parse(input.clone()))
+            .await
+            .unwrap();
+        assert_eq!(copy.title, "Copie");
+        assert_ne!(copy.reference, source.reference);
+        let parties = matter_party_list(f.startup(), copy.id).await.unwrap();
+        assert_eq!(parties.len(), 1);
+
+        let events = f.events_after(before, &["matter", "matter_party"]).await;
+        let ids = |entity: &str| {
+            events
+                .iter()
+                .filter(|e| e.entity == entity)
+                .flat_map(|e| e.ids.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids("matter"), [copy.id.to_string()]);
+        assert_eq!(ids("matter_party"), [parties[0].id.to_string()]);
+
+        assert_eq!(
+            matter_duplicate(f.startup(), Id::new(), parse(input))
+                .await
+                .err(),
+            Some(AppError::from(CoreError::NotFound { entity: "matter" }))
+        );
+        let blank = json!({ "title": " ", "client_id": client_id, "copy_parties": false });
+        assert_eq!(
+            matter_duplicate(f.startup(), source.id, parse(blank))
+                .await
+                .err(),
+            Some(AppError::validation("title", "matter.title_required"))
         );
     }
 

@@ -120,6 +120,31 @@ impl fmt::Debug for MatterCreate {
     }
 }
 
+/// A new matter made from another one (#75). `Debug` shows the client's id only.
+#[derive(Clone, PartialEq, Deserialize, Type)]
+pub struct MatterDuplicate {
+    /// The title of the new matter.
+    pub title: String,
+    /// Its client: that of the source or another.
+    pub client_id: Id,
+    /// Left out or blank is none, never that of the source.
+    #[serde(default)]
+    pub practice_area_id: Option<String>,
+    /// Whether the parties of the source are copied.
+    pub copy_parties: bool,
+    /// Whether its fee agreement is. Nothing reads it before #91.
+    #[serde(default)]
+    pub copy_fee_agreement: bool,
+}
+
+impl fmt::Debug for MatterDuplicate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MatterDuplicate")
+            .field("client_id", &self.client_id)
+            .finish_non_exhaustive()
+    }
+}
+
 /// A change to a matter. `None` leaves a field as it is. `Debug` shows no field.
 #[derive(Clone, Default, PartialEq, Deserialize, Type)]
 #[allow(missing_docs)] // the fields are those of `Matter`
