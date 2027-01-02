@@ -1,15 +1,36 @@
 /** The writes of matters (#73): those of `features/contacts/writes.ts`, one mutation scope per record. */
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
-import type { MatterCreate_Deserialize, MatterPatch_Deserialize } from "@/bindings";
+import { useCallback, useMemo } from "react";
+import type { MatterCreate_Deserialize, MatterDuplicate_Deserialize, MatterPatch_Deserialize } from "@/bindings";
 import { commands, unwrap } from "@/lib/ipc";
 import { isNotFound } from "../contacts/errors";
-import type { RecordRef } from "../contacts/keys";
-import { recordMissing, referenceMissing, updateRecord, useCreateRecord, useRecordWrites } from "../contacts/writes";
+import { detailKey, type RecordRef } from "../contacts/keys";
+import {
+  inScope,
+  recordMissing,
+  referenceMissing,
+  updateRecord,
+  useCreateRecord,
+  useRecordWrites,
+} from "../contacts/writes";
 
 export const matterRef = (id: string): RecordRef<"matter"> => ({ entity: "matter", id });
 
 export const useCreateMatter = () => useCreateRecord("matter");
+
+/** A new matter made from `sourceId` (#75); its page finds it in the cache. */
+export function useDuplicateMatter(sourceId: string) {
+  const client = useQueryClient();
+  return useCallback(
+    (input: MatterDuplicate_Deserialize) =>
+      inScope(client, null, async () => {
+        const record = await unwrap(commands.matterDuplicate(sourceId, input));
+        client.setQueryData(detailKey(matterRef(record.id)), record);
+        return record;
+      }),
+    [client, sourceId],
+  );
+}
 
 /** Update (of a dialog, sent once), archive and restore of one matter, for its page. */
 export function useMatterWrites(id: string) {

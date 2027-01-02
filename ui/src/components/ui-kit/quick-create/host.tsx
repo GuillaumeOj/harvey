@@ -8,6 +8,8 @@ export interface QuickCreateModalEntry {
   id: string;
   labelKey: MessageKey;
   icon?: LucideIcon;
+  /** `false`: no entry in the « + » menu, the modal is opened from a page only. */
+  menu?: boolean;
   /**
    * The modal, open: `<QuickCreateModal open onOpenChange={(o) => !o && close()} …>`. `args` is what `openQuickCreate`
    * was given: `undefined` from the « + » menu.
@@ -42,16 +44,13 @@ function subscribe(listener: () => void): () => void {
  * body, rendered by `<QuickCreateHost />`. Returns the function that removes both (and closes it if open).
  */
 export function registerQuickCreateModal(entry: QuickCreateModalEntry): () => void {
-  const { id, labelKey, icon } = entry;
-  const removeMenu = registerQuickCreate({
-    id,
-    labelKey,
-    ...(icon && { icon }),
-    run: (opener) => openQuickCreate(id, opener),
-  });
+  const { id, labelKey, icon, menu = true } = entry;
+  const removeMenu = menu
+    ? registerQuickCreate({ id, labelKey, ...(icon && { icon }), run: (opener) => openQuickCreate(id, opener) })
+    : undefined;
   update({ entries: [...state.entries, entry] });
   return () => {
-    removeMenu();
+    removeMenu?.();
     update({
       entries: state.entries.filter((e) => e !== entry),
       openId: state.openId === id ? null : state.openId,

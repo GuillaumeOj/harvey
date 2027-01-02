@@ -168,6 +168,12 @@ export class FakeMatters extends FakeBackend {
     }
     const record = this.matters.get(id);
     if (!record) throw { kind: "not_found" };
+    if (cmd === "matter_duplicate") {
+      const { title } = args.input as { title: string };
+      const copy = matter({ id: `n${this.stamp()}`, title, reference: "2026-0002" });
+      this.add(copy);
+      return structuredClone(copy);
+    }
     if (cmd === "matter_get") return structuredClone(record);
     if (cmd === "matter_archive") return this.change(id, { archived_at: STAMP });
     if (cmd === "matter_restore") return this.change(id, { archived_at: null });

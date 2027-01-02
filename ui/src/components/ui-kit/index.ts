@@ -16,10 +16,12 @@ export { useTableSort } from "./data-table/useTableSort";
 export { type EmptyIllustration, EmptyState, type EmptyStateProps } from "./EmptyState";
 export { ExternalLink, type ExternalLinkProps } from "./ExternalLink";
 export { FormBanner } from "./FormBanner";
+export { CheckboxField } from "./form/CheckboxField";
 export { Field, type FieldBase } from "./form/Field";
 export { Form } from "./form/Form";
 export { type FieldNote, fieldNotes } from "./form/fieldNotes";
 export { mapAppErrorToForm } from "./form/mapAppErrorToForm";
+export { NoteLine } from "./form/NoteLine";
 export { DateField, DurationField, MoneyField, TimeField } from "./form/ParsedFields";
 export { RadioGroupField } from "./form/RadioGroupField";
 export { RefValuePicker, refOptions } from "./form/RefValuePicker";
@@ -39,6 +41,7 @@ export {
   registerQuickCreateModal,
 } from "./quick-create/host";
 export {
+  BannerError,
   QuickCreateModal,
   type QuickCreateModalProps,
   ShownError,

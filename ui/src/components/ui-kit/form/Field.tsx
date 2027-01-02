@@ -14,6 +14,8 @@ export interface FieldBase {
   required?: boolean;
   disabled?: boolean;
   readOnly?: boolean;
+  /** Notes between the help row and the error (a held value, a conflict notice), with their ids for `aria-describedby`. */
+  notes?: { ids: readonly string[]; content: ReactNode } | undefined;
 }
 
 interface FieldState {
@@ -78,8 +80,6 @@ export interface FieldProps extends FieldBase {
   marker?: boolean;
   /** Stacked layout: content at the trailing end of the label row (autosave feedback). */
   labelAside?: ReactNode;
-  /** Notes between the help row and the error (a held value, a conflict notice), with their ids for `aria-describedby`. */
-  notes?: { ids: readonly string[]; content: ReactNode } | undefined;
   /** The error is announced as it appears (`role="alert"`), for errors that arrive without a focus move. */
   alertError?: boolean;
   children: ReactNode;

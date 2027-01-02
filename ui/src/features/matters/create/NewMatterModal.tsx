@@ -9,7 +9,6 @@ import { t } from "@/i18n";
 import { appErrorOf } from "@/lib/errors";
 import { useRefList } from "@/lib/reference/useRefList";
 import { isReferenceTaken, TITLE_MAX_LENGTH } from "../matterFields";
-import { useReferencePreview } from "../queries";
 import { explainCreateMissing, useCreateMatter } from "../writes";
 import { ClientField } from "./ClientField";
 import {
@@ -21,7 +20,8 @@ import {
   matterSchema,
 } from "./matterForm";
 import { ReferenceBlock } from "./ReferenceBlock";
-import { otherReference, type Refusal, referenceState, refusalOf } from "./reference";
+import { otherReference } from "./reference";
+import { useReference } from "./useReference";
 
 const MODAL_TITLE = "empty.dossiers.action";
 
@@ -64,40 +64,26 @@ export function NewMatterModal({ client: initialClient, onClose }: NewMatterModa
 
   // ---- Reference ------------------------------------------------------------------------------------------------
 
-  const preview = useReferencePreview(client?.id ?? null, areaId || null);
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
-  // Past once the choices move on: coming back to them starts neutral (matters-ux.md §3.2).
-  if (refusal !== null && (refusal.clientId !== client?.id || refusal.areaId !== (areaId || null))) setRefusal(null);
-  const area = areas.data?.find((value) => value.id === areaId);
-  const reference = referenceState({
+  const reference = useReference({
     client,
-    area: areaId ? { id: areaId, label: area?.label ?? "" } : null,
-    preview,
+    areaId,
     draft,
-    refusal,
+    focus: (name) => form.setFocus(name),
   });
 
   // ---- Submit ---------------------------------------------------------------------------------------------------
-
-  /** The reference field takes the error; the focus goes there once the fields are unlocked. */
-  const focusLater = (name: "practice_area_id" | "reference") => setTimeout(() => form.setFocus(name), 0);
 
   const submit = async (values: MatterValues) => {
     const chosen = values.client_id as ClientChoice;
     const input = matterInput({ ...values, client_id: chosen });
     // What the block shows now: the preview is read again by the creation's own events.
-    const shown = reference.automatic;
+    const shown = reference.state.automatic;
     const created = await create(input).catch(async (error) => {
-      const refused = refusalOf(error, chosen.id, values.practice_area_id || null);
-      if (refused) {
-        setRefusal(refused);
-        const byArea = refused.key === "numbering.area_code_missing";
-        focusLater(byArea ? "practice_area_id" : "reference");
-        throw new ShownError();
-      }
+      if (reference.refuse(error, chosen.id, values.practice_area_id || null)) throw new ShownError();
       if (isReferenceTaken(error)) {
         form.setError("reference", { type: "server", message: "conflict.matter.reference_taken" });
-        focusLater("reference");
+        // Once the fields are unlocked.
+        setTimeout(() => form.setFocus("reference"), 0);
         throw new ShownError();
       }
       const explained = await explainCreateMissing(queryClient, input, error);
@@ -150,8 +136,8 @@ export function NewMatterModal({ client: initialClient, onClose }: NewMatterModa
       </div>
       <DateField name="opened_date" label={t("matters.field.opened")} required />
       <ReferenceBlock
-        state={reference}
-        onRetry={() => void preview.refetch()}
+        state={reference.state}
+        onRetry={reference.retry}
         onOpenClient={(id) => void navigate({ to: "/clients/$id", params: { id } })}
       />
     </QuickCreateModal>

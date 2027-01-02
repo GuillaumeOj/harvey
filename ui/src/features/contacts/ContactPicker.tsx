@@ -18,6 +18,7 @@ import {
   type ComboboxOption,
   type ComboboxSearchResult,
   Field,
+  type FieldBase,
   SEARCH_MAX_LENGTH,
 } from "@/components/ui-kit";
 import { SECONDARY_BUTTON, TEXT_BUTTON } from "@/components/ui-kit/buttons";
@@ -87,6 +88,8 @@ function SearchControl({ name, search, onChoose, onEmpty, autoFocus = true, ...p
 interface RecordSearchProps extends Omit<SearchControlProps, "onEmpty"> {
   label: string;
   help?: string;
+  /** Lines under the help, as `Field` takes them. */
+  notes?: FieldBase["notes"];
   /** What is said under the field when nothing matches. */
   noMatch: string;
   /** Says it of a blank field too, in an empty database. Before anything is typed, that is no failed search. */
@@ -96,13 +99,21 @@ interface RecordSearchProps extends Omit<SearchControlProps, "onEmpty"> {
 }
 
 /** The field of a search, what it says when nothing matches, then what is offered instead. */
-export function RecordSearch({ label, help, noMatch, sayBlank = false, children, ...control }: RecordSearchProps) {
+export function RecordSearch({
+  label,
+  help,
+  notes,
+  noMatch,
+  sayBlank = false,
+  children,
+  ...control
+}: RecordSearchProps) {
   /** The text that matched nothing. It outlives the open list, so that the buttons do not move under a click. */
   const [emptyFor, setEmptyFor] = useState<string | null>(null);
   const unmatched = emptyFor === control.text && (sayBlank || control.text.trim() !== "");
   return (
     <div className="flex flex-col gap-3">
-      <Field name={control.name} label={label} required {...(help !== undefined && { help })}>
+      <Field name={control.name} label={label} required notes={notes} {...(help !== undefined && { help })}>
         <SearchControl {...control} onEmpty={setEmptyFor} />
       </Field>
       {/* Always there, so that the text is announced when it appears. */}
