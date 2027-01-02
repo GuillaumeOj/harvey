@@ -18,6 +18,7 @@ const SCRIPT = resolve(import.meta.dir, "setup-lfs.sh");
 const HOOK = resolve(import.meta.dir, "../.lefthook/pre-push/git-lfs.sh");
 const GIT = Bun.which("git") as string;
 const GIT_LFS = Bun.which("git-lfs") as string;
+if (!GIT_LFS) throw new Error("git-lfs not found: run `brew install git-lfs`");
 
 let dir: string;
 let repo: string;
@@ -85,6 +86,7 @@ describe("setup-lfs.sh", () => {
     expect(value("required")).toBe("true");
     expect(existsSync(env.GIT_CONFIG_GLOBAL as string)).toBe(false);
     expect(existsSync(join(repo, ".git/hooks/pre-push"))).toBe(false);
+    expect(existsSync(join(repo, ".git/lfs"))).toBe(true);
   });
 
   test("asks for lefthook's hooks when there is no pre-push hook yet", () => {
@@ -235,13 +237,19 @@ describe.skipIf(process.getuid?.() === 0)("the filter, where `.git` cannot be wr
     expect(git("ls-files", "b.png")).toBe("");
   });
 
+  test("reads an image that is already in `.git/lfs`", () => {
+    commitImage();
+    readOnly(".git");
+
+    expect(run([GIT, "cat-file", "--filters", "HEAD:a.png"])).toMatchObject({ code: 0, stdout: "first image" });
+  });
+
   test("adds the temporary storage to the config the environment passes", () => {
     const bin = join(dir, "bin");
     mkdirSync(bin);
     const stub = '#!/bin/sh\necho "$(git config lfs.storage) $(git config test.count) $(git config test.parameter)"\n';
     writeFileSync(join(bin, "git-lfs"), stub, { mode: 0o755 });
     expect(setup(repo, [], { PATH: `${bin}:${env.PATH}` }).code).toBe(0);
-    mkdirSync(join(repo, ".git/lfs"));
     writeFileSync(join(repo, "a.txt"), "text");
     git("add", "a.txt");
     readOnly(".git");

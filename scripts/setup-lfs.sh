@@ -34,13 +34,15 @@ quoted="'${lfs//\'/$escaped}'"
 
 # A sandboxed agent can write neither `.git/lfs` nor the index, and git-lfs needs a temp file there even to compare a
 # file, so `git status` would die. Then, and only then, its storage is a temporary folder: nothing can be staged, so no
-# pointer can be committed whose image is only there. The test is part of the config value, not a script of the
+# pointer can be committed whose image is only there. The images already in `.git/lfs` are still read: git-lfs looks
+# for them beside an alternate object folder of git. The test is part of the config value, not a script of the
 # repository: git can run the filter before a checkout has written `scripts/`. git expands `%f` and `%%` in the value.
 read -r -d '' choose_storage <<'SH' || true
 c=$(git rev-parse --git-common-dir) i=$(git rev-parse --git-path index)
 if [ -e "$c/lfs" ] && [ ! -w "$c/lfs" ] && [ -e "$i" ] && [ ! -w "$i" ] && [ ! -w "${i%/*}" ]; then
 n=${GIT_CONFIG_COUNT:-0}
-export "GIT_CONFIG_KEY_$n=lfs.storage" "GIT_CONFIG_VALUE_$n=${TMPDIR:-/tmp}/git-lfs-read-only" "GIT_CONFIG_COUNT=$((n + 1))"
+export "GIT_CONFIG_KEY_$n=lfs.storage" "GIT_CONFIG_VALUE_$n=${TMPDIR:-/tmp/git-lfs-$(id -u)}/git-lfs-read-only" "GIT_CONFIG_COUNT=$((n + 1))"
+export "GIT_ALTERNATE_OBJECT_DIRECTORIES=$c/objects${GIT_ALTERNATE_OBJECT_DIRECTORIES:+:$GIT_ALTERNATE_OBJECT_DIRECTORIES}"
 fi
 SH
 
@@ -50,6 +52,8 @@ exec $quoted ${filter#*:}"
 done
 # A broken set-up then fails, instead of committing the image itself.
 git config "$scope" filter.lfs.required true
+# The filter takes the temporary storage only if this folder exists, and git-lfs would only make it at its first use.
+mkdir -p "$(git rev-parse --git-common-dir)/lfs"
 
 echo "setup-lfs: Git LFS filter set ($scope, $lfs)."
 echo "setup-lfs: if images show as text (LFS pointers), run \`git lfs pull\`."
