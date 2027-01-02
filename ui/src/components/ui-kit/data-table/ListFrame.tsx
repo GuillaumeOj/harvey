@@ -19,7 +19,8 @@ const COUNT_ANNOUNCE_MS = 400;
 
 const plural = new Intl.PluralRules("fr-FR");
 
-function CompactBlock({
+/** A state in place of a list: nothing to show, or nothing that could be read. */
+export function CompactBlock({
   icon,
   title,
   text,

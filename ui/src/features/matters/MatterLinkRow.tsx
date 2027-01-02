@@ -57,7 +57,7 @@ export function MatterLinkRow({
             FOCUS_RING,
           )}
         >
-          <span className="mono w-32 shrink-0 text-muted-foreground">{reference}</span>
+          <span className="mono w-32 shrink-0 text-muted-foreground wrap-anywhere">{reference}</span>
           {/* Beside the title, or under it in a narrow card. */}
           <span className="flex min-w-0 flex-1 items-center gap-3 @max-[36rem]:flex-col @max-[36rem]:items-stretch @max-[36rem]:gap-1">
             <span className="flex min-w-0 flex-1 items-center gap-2">

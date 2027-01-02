@@ -162,9 +162,19 @@ describe("the « Dossiers » tab", () => {
     app.matters.fail("matter_list");
     const { user } = await show();
     expect(await screen.findByText("Impossible de charger la liste")).toBeInTheDocument();
-    app.matters.before("matter_list", () => {});
     await user.click(screen.getByRole("button", { name: "Réessayer" }));
     expect(await screen.findByRole("list", { name: "Ouverts" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("group", { name: "Dossiers" })).toHaveFocus());
+  });
+
+  it("does not lose the focus when a retry fails again", async () => {
+    app.matters.fail("matter_list");
+    const { user } = await show();
+    await screen.findByText("Impossible de charger la liste");
+    app.matters.fail("matter_list");
+    await user.click(screen.getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(app.matters.of("matter_list")).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Réessayer" })).toHaveFocus());
   });
 
   it("follows a matter changed elsewhere", async () => {
