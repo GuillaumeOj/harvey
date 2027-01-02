@@ -41,7 +41,7 @@ the same text as the button's name: « Épingler » or « Désépingler ».
 | Element | One column | Two columns |
 | --- | --- | --- |
 | Line | two rows, `py-1.5`, 48 px | one row, `min-h-8`, `gap-2` |
-| Reference | `mono text-foreground shrink-0`, row 1 | the same |
+| Reference | `mono text-foreground max-w-32 shrink-0 truncate`, row 1 | the same |
 | Title | `corps text-foreground`, 8 px after the reference, takes the rest of row 1 | the same, plus `pe-2` on its box |
 | Pin | right after the title, `gap-2` | the same |
 | Client | `corps text-muted-foreground`, row 2, takes the rest | `w-[12.5rem] shrink-0` |
@@ -52,8 +52,10 @@ the same text as the button's name: « Épingler » or « Désépingler ».
 - **Pinned line**: `Pin` in `ICON_14` (14 px), `fill-current text-muted-foreground shrink-0`. It is a mark, not a button,
   so it does not take the primary colour. To a screen reader, the line needs the word « Épinglé »: a new string, not in
   the spec.
-- **Truncation**: title and client are `min-w-0 truncate`, on one line each. Reference, pin and day are never cut. The pin
-  stays visible after the « … » of the title. When the title is cut, a `Tip` can give it whole, as `MatterLinkRow` does.
+- **Truncation**: title and client are `min-w-0 truncate`, on one line each. Pin and day are never cut. The pin stays
+  visible after the « … » of the title. When the title is cut, a `Tip` can give it whole, as `MatterLinkRow` does.
+- **Long reference**: a reference typed by hand can have 200 characters, so it is cut at 8rem (about 16 characters), and
+  the `Tip` then gives it whole too. The usual ones, as in the frames, are never cut.
 - **No day**: the place stays empty, without a dash. With two columns, the 6rem column stays, so the clients line up.
 - **Hover and focus of a line** are not drawn: take those of `MatterLinkRow` (`-mx-2 px-2 rounded-(--rayon-petit)
   hover:bg-surface-separateur`, `FOCUS_RING`).
