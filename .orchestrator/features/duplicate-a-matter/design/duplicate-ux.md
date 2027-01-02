@@ -14,7 +14,7 @@ Typography and plurals as #73. *Vouvoiement*, no exclamation mark. Fictitious da
 
 | # | Question | Decision | Reason |
 |---|----------|----------|--------|
-| 1 | Menu item | « Dupliquer le dossier », second, after « Modifier la référence… », above the separator. Icon lucide `copy-plus`. Open, closed and archived matters. No shortcut. | It is where `registerMatterAction` puts it. `copy` alone reads as « copier dans le presse-papiers ». |
+| 1 | Menu item | « Dupliquer le dossier », second, after « Modifier la référence… », above the separator. Text only, no icon. Open, closed and archived matters. No shortcut. | It is where `registerMatterAction` puts it. No item of this menu has an icon (`matters-53` of #73): one alone would break the alignment of the labels. |
 | 2 | Order, first focus, what is not copied | Intitulé, Client, Domaine, Référence, Parties. First focus: Intitulé, always. One line above the fields: « Le nouveau dossier s’ouvre aujourd’hui, sans le résumé, les notes ni les fichiers du dossier. » | The title is what changes most. One sentence also covers the opening date, and says nothing about the source. |
 | 3 | « (copie) » | The whole prefilled title is selected (spec 13). A long title is cut, ends in « … (copie) » and a line says so. | Typing replaces, `→` goes to the end. A silent cut would go unnoticed: the field shows only part of the text. |
 | 4 | « Copier les parties » | A ticked checkbox with the number. No party: no checkbox, « Aucune partie. » The fee agreement goes just below (#97). | The number says what is about to be copied. A checkbox with nothing to copy is a false choice. |
