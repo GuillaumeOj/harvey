@@ -33,6 +33,8 @@ In this order; the first failure is returned, and nothing is written.
 | `{AREA}` without an area or its code | `Validation { practice_area_id, numbering.area_code_missing }` |
 | `{CLIENT}` without a short code | `Validation { client.short_code, numbering.client_short_code_missing }` |
 
+- Over IPC, `not_found` carries no entity (`AppError` in `ui/src/bindings.ts`): the UI reads the source, the client, then the
+  practice area again to know which one is gone.
 - The source can be archived or closed. It is not changed, so there is no `expected_updated_at`.
 - The new matter: generated reference, default open status, opened today, no summary, not archived.
 - `mcp_excluded` is `true` when the source has it, or when the source's client has it and `client_id` is another client.
