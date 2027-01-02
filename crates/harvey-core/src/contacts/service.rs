@@ -71,7 +71,7 @@ impl ContactService {
         }
     }
 
-    /// The service over other matter-archive hooks, for tests: [`MATTER_ARCHIVED_HOOKS`] is still empty.
+    /// The service over other matter-archive hooks, for tests.
     #[cfg(any(test, feature = "test-util"))]
     #[must_use]
     pub fn with_archive_hooks(ctx: Ctx, archive_hooks: ArchiveHooks) -> Self {

@@ -62,7 +62,7 @@ export function useSettingsCommands(): SettingsCommands {
   return value;
 }
 
-/** A dotted setting key, e.g. `"widget.reference_only"`. */
+/** A dotted setting key, e.g. `"display.reference_only"`. */
 export type SettingKey = keyof SettingsValues;
 
 /** The value type of setting `K`, never null. */

@@ -32,19 +32,19 @@ describe("useSetting", () => {
     mockIPC((cmd, a) => {
       if (cmd === "settings_get") {
         args = a;
-        return { "widget.reference_only": true };
+        return { "display.reference_only": true };
       }
     });
     const { wrapper } = setup();
-    const { result } = renderHook(() => useSetting("widget.reference_only"), { wrapper });
+    const { result } = renderHook(() => useSetting("display.reference_only"), { wrapper });
     await waitFor(() => expect(result.current.data).toBe(true));
-    expect(args).toEqual({ keys: ["widget.reference_only"] });
+    expect(args).toEqual({ keys: ["display.reference_only"] });
   });
 
   it("returns the default (false) as given by the backend", async () => {
-    mockIPC((cmd) => (cmd === "settings_get" ? { "widget.reference_only": false } : undefined));
+    mockIPC((cmd) => (cmd === "settings_get" ? { "display.reference_only": false } : undefined));
     const { wrapper } = setup();
-    const { result } = renderHook(() => useSetting("widget.reference_only"), { wrapper });
+    const { result } = renderHook(() => useSetting("display.reference_only"), { wrapper });
     await waitFor(() => expect(result.current.data).toBe(false));
   });
 
@@ -53,7 +53,7 @@ describe("useSetting", () => {
       if (cmd === "settings_get") throw { kind: "validation", field: "key", key: "settings.unknown_key" };
     });
     const { wrapper } = setup();
-    const { result } = renderHook(() => useSetting("widget.reference_only"), { wrapper });
+    const { result } = renderHook(() => useSetting("display.reference_only"), { wrapper });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error).toBeInstanceOf(IpcError);
     expect(result.current.error?.error.kind).toBe("validation");
@@ -65,15 +65,15 @@ describe("the window's commands", () => {
     const seen: string[] = [];
     mockIPC((cmd) => {
       seen.push(cmd);
-      if (cmd === "main__settings_get") return { "widget.reference_only": true };
+      if (cmd === "main__settings_get") return { "display.reference_only": true };
       if (cmd === "main__settings_update") return null;
     });
     const { wrapper } = setup(MAIN_SETTINGS_COMMANDS);
-    const { result } = renderHook(() => ({ get: useSetting("widget.reference_only"), set: useUpdateSetting() }), {
+    const { result } = renderHook(() => ({ get: useSetting("display.reference_only"), set: useUpdateSetting() }), {
       wrapper,
     });
     await waitFor(() => expect(result.current.get.data).toBe(true));
-    await act(() => result.current.set.mutateAsync({ key: "widget.reference_only", value: false }));
+    await act(() => result.current.set.mutateAsync({ key: "display.reference_only", value: false }));
     expect(seen).toEqual(["main__settings_get", "main__settings_update"]);
   });
 
@@ -83,7 +83,7 @@ describe("the window's commands", () => {
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(() => renderHook(() => useSetting("widget.reference_only"), { wrapper })).toThrow(
+    expect(() => renderHook(() => useSetting("display.reference_only"), { wrapper })).toThrow(
       "SettingsCommandsProvider",
     );
     error.mockRestore();
@@ -100,47 +100,47 @@ describe("useUpdateSetting", () => {
         stored = (a as { value: boolean }).value;
         return null;
       }
-      if (cmd === "settings_get") return { "widget.reference_only": stored };
+      if (cmd === "settings_get") return { "display.reference_only": stored };
     });
     const { wrapper } = setup();
-    const { result } = renderHook(() => ({ get: useSetting("widget.reference_only"), set: useUpdateSetting() }), {
+    const { result } = renderHook(() => ({ get: useSetting("display.reference_only"), set: useUpdateSetting() }), {
       wrapper,
     });
     await waitFor(() => expect(result.current.get.data).toBe(false));
-    await act(() => result.current.set.mutateAsync({ key: "widget.reference_only", value: true }));
-    expect(calls).toEqual([{ key: "widget.reference_only", value: true }]);
+    await act(() => result.current.set.mutateAsync({ key: "display.reference_only", value: true }));
+    expect(calls).toEqual([{ key: "display.reference_only", value: true }]);
     await waitFor(() => expect(result.current.get.data).toBe(true));
   });
 
   it("shows the new value before the write returns, so a second toggle reads it", async () => {
     let release: () => void = () => {};
     mockIPC((cmd) => {
-      if (cmd === "settings_get") return { "widget.reference_only": false };
+      if (cmd === "settings_get") return { "display.reference_only": false };
       if (cmd === "settings_update") return new Promise((resolve) => (release = () => resolve(null)));
     });
     const { wrapper } = setup();
-    const { result } = renderHook(() => ({ get: useSetting("widget.reference_only"), set: useUpdateSetting() }), {
+    const { result } = renderHook(() => ({ get: useSetting("display.reference_only"), set: useUpdateSetting() }), {
       wrapper,
     });
     await waitFor(() => expect(result.current.get.data).toBe(false));
-    act(() => result.current.set.mutate({ key: "widget.reference_only", value: true }));
+    act(() => result.current.set.mutate({ key: "display.reference_only", value: true }));
     await waitFor(() => expect(result.current.get.data).toBe(true));
     release();
   });
 
   it("surfaces an IpcError and puts the previous value back", async () => {
     mockIPC((cmd) => {
-      if (cmd === "settings_get") return { "widget.reference_only": false };
+      if (cmd === "settings_get") return { "display.reference_only": false };
       if (cmd === "settings_update")
-        throw { kind: "validation", field: "widget.reference_only", key: "settings.invalid_type" };
+        throw { kind: "validation", field: "display.reference_only", key: "settings.invalid_type" };
     });
     const { wrapper } = setup();
-    const { result } = renderHook(() => ({ get: useSetting("widget.reference_only"), set: useUpdateSetting() }), {
+    const { result } = renderHook(() => ({ get: useSetting("display.reference_only"), set: useUpdateSetting() }), {
       wrapper,
     });
     await waitFor(() => expect(result.current.get.data).toBe(false));
     await act(async () => {
-      await result.current.set.mutateAsync({ key: "widget.reference_only", value: true }).catch(() => undefined);
+      await result.current.set.mutateAsync({ key: "display.reference_only", value: true }).catch(() => undefined);
     });
     await waitFor(() => expect(result.current.set.error).toBeInstanceOf(IpcError));
     expect(result.current.get.data).toBe(false);
@@ -148,7 +148,7 @@ describe("useUpdateSetting", () => {
 
   it("rejects a wrong value type at compile time", () => {
     // @ts-expect-error a boolean setting does not take a string
-    const bad: SettingUpdate = { key: "widget.reference_only", value: "yes" };
+    const bad: SettingUpdate = { key: "display.reference_only", value: "yes" };
     // @ts-expect-error an unknown key does not compile
     const unknownKey: SettingUpdate = { key: "nope", value: true };
     expect([bad, unknownKey]).toHaveLength(2);

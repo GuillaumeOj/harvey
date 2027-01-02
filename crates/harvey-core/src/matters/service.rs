@@ -2,7 +2,7 @@
 
 use harvey_db::DbError;
 use harvey_db::repos::matter::{self as repo, MatterQuery};
-use harvey_db::repos::{client as client_repo, ref_value};
+use harvey_db::repos::{client as client_repo, quick_matter, ref_value};
 use sqlx::SqliteConnection;
 
 use super::archive::{ArchiveHooks, MATTER_ARCHIVED_HOOKS, archive, restore};
@@ -26,8 +26,8 @@ use crate::{
 
 pub(super) const NOT_FOUND: CoreError = CoreError::NotFound { entity: MATTER };
 
-/// The matters and their parties. Every mutation runs in one write transaction and records a `matter` or a
-/// `matter_party` change; a call that would change nothing writes nothing. A matter has no hard delete.
+/// The matters, their parties and the pinned and recent ones. Every mutation runs in one write transaction and records a
+/// change of each row it writes; a call that would change nothing writes nothing. A matter has no hard delete.
 #[derive(Debug, Clone)]
 pub struct MatterService {
     pub(super) ctx: Ctx,
@@ -46,7 +46,7 @@ impl MatterService {
         }
     }
 
-    /// The service over other archive hooks, for tests: [`MATTER_ARCHIVED_HOOKS`] is still empty.
+    /// The service over other archive hooks, for tests.
     #[cfg(any(test, feature = "test-util"))]
     #[must_use]
     pub fn with_archive_hooks(ctx: Ctx, hooks: ArchiveHooks) -> Self {
@@ -110,20 +110,29 @@ impl MatterService {
         })
     }
 
-    /// The matter `id`, archived or not.
+    /// The matter `id`, archived or not. With `record_recent`, a live one is then recorded as opened now, in a write of
+    /// its own: when that fails, a warning is logged and the matter is returned all the same.
     ///
     /// # Errors
     ///
-    /// `NotFound { entity: "matter" }`; a database error.
-    pub async fn get(&self, id: Id) -> Result<Matter, CoreError> {
-        self.ctx
+    /// `NotFound { entity: "matter" }`; a database error of the read.
+    pub async fn get(&self, id: Id, record_recent: bool) -> Result<Matter, CoreError> {
+        let matter = self
+            .ctx
             .read(|c| {
                 Box::pin(async move {
                     let row = repo::get(c, id).await?.ok_or(NOT_FOUND)?;
                     complete(c, row).await
                 })
             })
-            .await
+            .await?;
+        if record_recent
+            && matter.archived_at.is_none()
+            && let Err(error) = self.touch_recent(id, self.ctx.clock().now()).await
+        {
+            tracing::warn!(kind = error.kind(), "matter opening not recorded");
+        }
+        Ok(matter)
     }
 
     /// Adds a matter: [`create_matter`] in its own transaction.
@@ -177,7 +186,7 @@ impl MatterService {
                 })
             })
             .await;
-        or_unchanged(done, self.get(id)).await
+        or_unchanged(done, self.get(id, false)).await
     }
 
     /// Archives the matter `id` and runs the archive hooks; one already archived is returned as it is.
@@ -197,7 +206,7 @@ impl MatterService {
                 })
             })
             .await;
-        or_unchanged(done, self.get(id)).await
+        or_unchanged(done, self.get(id, false)).await
     }
 
     /// Restores the archived matter `id`, whether its client is archived or not; a live one is returned as it is.
@@ -216,7 +225,7 @@ impl MatterService {
                 })
             })
             .await;
-        or_unchanged(done, self.get(id)).await
+        or_unchanged(done, self.get(id, false)).await
     }
 
     /// The reference a matter created now for this client and this practice area would get, or what it lacks. It only
@@ -305,7 +314,7 @@ pub(super) async fn client(
         .ok_or(CoreError::NotFound { entity: CLIENT })
 }
 
-/// The matter of `row` with its client and its list values.
+/// The matter of `row` with its client, its list values and its pin.
 pub(super) async fn complete(
     conn: &mut SqliteConnection,
     row: repo::MatterRow,
@@ -332,6 +341,7 @@ pub(super) async fn complete(
         opened_date: row.opened_date,
         closed_at: row.closed_at,
         mcp_excluded: row.mcp_excluded,
+        pinned: row.archived_at.is_none() && quick_matter::is_pinned(conn, row.id).await?,
         archived_at: row.archived_at,
         created_at: row.created_at,
         updated_at: row.updated_at,

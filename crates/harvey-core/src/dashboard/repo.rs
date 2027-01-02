@@ -5,9 +5,13 @@ use std::future::Future;
 use harvey_db::repos::client;
 use sqlx::SqliteConnection;
 
-use super::{ProspectStatusCount, ProspectsByStatus, Welcome};
+use super::{ProspectStatusCount, ProspectsByStatus, RecentMatters, Welcome};
+use crate::matters::{DisplayPrivacy, quick_matters};
 use crate::reference::RefSemantic;
 use crate::{CoreError, LocalDate, UtcInstant};
+
+/// The lines of the « Dossiers récents » card.
+const RECENT_MATTERS: u32 = 8;
 
 /// What every section query may need: the day the caller asked for and the instant `get` started. The two are not
 /// one clock reading (`today` comes from the caller), so near local midnight they can name different days.
@@ -38,6 +42,13 @@ pub trait DashboardRepo: Send + Sync {
         conn: &'c mut SqliteConnection,
         query: DashboardQuery,
     ) -> impl Future<Output = Result<ProspectsByStatus, CoreError>> + Send + 'c;
+
+    /// The pinned matters, then the recent ones.
+    fn recent_matters<'c>(
+        &'c self,
+        conn: &'c mut SqliteConnection,
+        query: DashboardQuery,
+    ) -> impl Future<Output = Result<RecentMatters, CoreError>> + Send + 'c;
 }
 
 /// The SQL implementation.
@@ -69,5 +80,14 @@ impl DashboardRepo for SqlDashboardRepo {
             })
             .collect::<Result<_, CoreError>>()?;
         Ok(ProspectsByStatus { statuses })
+    }
+
+    async fn recent_matters<'c>(
+        &'c self,
+        conn: &'c mut SqliteConnection,
+        _query: DashboardQuery,
+    ) -> Result<RecentMatters, CoreError> {
+        let matters = quick_matters(conn, RECENT_MATTERS, DisplayPrivacy::Full).await?;
+        Ok(RecentMatters { matters })
     }
 }

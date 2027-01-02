@@ -429,6 +429,20 @@ Indexes: `ix_matter_party_matter_id`, `ix_matter_party_person_id`, `ix_matter_pa
 `ux_matter_party_matter_id_company_id_role_id`: a person or a company has a role once on a matter. Free names are not
 covered. Because the owner can change, `repos::matter_party::logged_ids` also reads the `update` rows of `change_log`.
 
+### `pinned_matter`, `recent_matter`
+
+The pinned matters and the 20 last used (SPEC §7.2, FR-83, #74), from `0015_quick_matter.sql`. The SQL is in
+`harvey_db::repos::quick_matter`. Neither holds an archived matter: the service refuses one, and archiving a matter deletes
+both rows. Audit columns included, no `archived_at`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `matter_id` | `TEXT` | Primary key of each table: `matter`, `ON DELETE RESTRICT`. Also the `entity_id` in `change_log`. |
+| `pinned_matter.position` | `INTEGER NOT NULL` | `>= 0`; the order of the pins, `0..n` without a gap. Not unique: a unique index would refuse a renumbering halfway. |
+| `recent_matter.last_used_at` | `TEXT NOT NULL` | UTC instant of the last opening or timer start. |
+
+Index: `ix_recent_matter_last_used_at`, descending.
+
 ## Writing a migration
 
 **Never edit a released migration; add a new one.**

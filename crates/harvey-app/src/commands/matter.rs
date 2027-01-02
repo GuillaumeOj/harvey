@@ -8,10 +8,19 @@ use harvey_core::matters::{
 };
 use harvey_core::numbering::NumberingPreview;
 use harvey_core::{Id, UtcInstant};
+use serde::Deserialize;
+use specta::Type;
 use tauri::State;
 
 use crate::error::AppError;
 use crate::startup::Startup;
+
+/// How `matter_get` reads.
+#[derive(Debug, Clone, Copy, Deserialize, Type)]
+pub struct MatterGetOptions {
+    /// The user opened the matter: it becomes the latest of the recent ones. False for every other read.
+    pub record_recent: bool,
+}
 
 pub(super) async fn service(startup: &Startup) -> Result<MatterService, AppError> {
     Ok(MatterService::new(startup.services().await?.ctx().await?))
@@ -27,11 +36,18 @@ pub async fn matter_list(
     Ok(service(&startup).await?.list(&filter).await?)
 }
 
-/// The matter `id`, archived or not.
+/// The matter `id`, archived or not. A recording that fails does not fail the read.
 #[tauri::command]
 #[specta::specta]
-pub async fn matter_get(startup: State<'_, Startup>, id: Id) -> Result<Matter, AppError> {
-    Ok(service(&startup).await?.get(id).await?)
+pub async fn matter_get(
+    startup: State<'_, Startup>,
+    id: Id,
+    options: MatterGetOptions,
+) -> Result<Matter, AppError> {
+    Ok(service(&startup)
+        .await?
+        .get(id, options.record_recent)
+        .await?)
 }
 
 /// Adds a matter, with the next reference unless one is given.
@@ -84,6 +100,20 @@ pub async fn matter_duplicate(
     Ok(service(&startup).await?.duplicate(id, input).await?)
 }
 
+/// Pins the matter `id`, after the other pins. One already pinned is returned as it is.
+#[tauri::command]
+#[specta::specta]
+pub async fn matter_pin(startup: State<'_, Startup>, id: Id) -> Result<Matter, AppError> {
+    Ok(service(&startup).await?.pin(id).await?)
+}
+
+/// Unpins the matter `id`. One that is not pinned is returned as it is.
+#[tauri::command]
+#[specta::specta]
+pub async fn matter_unpin(startup: State<'_, Startup>, id: Id) -> Result<Matter, AppError> {
+    Ok(service(&startup).await?.unpin(id).await?)
+}
+
 /// The reference a matter created now for this client and this practice area would get, or what it lacks. It only reads.
 #[tauri::command]
 #[specta::specta]
@@ -105,6 +135,7 @@ mod tests {
 
     use super::*;
     use crate::commands::client::{client_archive, client_create};
+    use crate::commands::dashboard::dashboard_get;
     use crate::commands::matter_party::{matter_party_add, matter_party_list};
     use crate::commands::reference::ref_list;
     use crate::commands::test_support::{Fixture, json_of};
@@ -116,6 +147,10 @@ mod tests {
         let input = json!({ "new_person": { "last_name": "Dupont" }, "stage": "client" });
         client_create(f.startup(), parse(input)).await.unwrap().id
     }
+
+    const READ: MatterGetOptions = MatterGetOptions {
+        record_recent: false,
+    };
 
     async fn create(f: &Fixture, client_id: Id, title: &str) -> Result<Matter, AppError> {
         let input = json!({ "client_id": client_id, "title": title });
@@ -150,7 +185,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(updated.title, "Succession");
-        assert!(matter_get(f.startup(), created.id).await.unwrap() == updated);
+        assert!(matter_get(f.startup(), created.id, READ).await.unwrap() == updated);
 
         let archived = matter_archive(f.startup(), created.id).await.unwrap();
         assert!(archived.archived_at.is_some());
@@ -190,7 +225,7 @@ mod tests {
         );
 
         assert_eq!(
-            matter_get(f.startup(), Id::new()).await.err(),
+            matter_get(f.startup(), Id::new(), READ).await.err(),
             Some(AppError::from(CoreError::NotFound { entity: "matter" }))
         );
 
@@ -246,6 +281,56 @@ mod tests {
                 .err(),
             Some(AppError::validation("title", "matter.title_required"))
         );
+    }
+
+    #[tokio::test]
+    async fn pins_and_openings_reach_the_dashboard() {
+        let f = Fixture::new().await;
+        let client_id = client(&f).await;
+        let first = create(&f, client_id, "Divorce").await.unwrap();
+        let second = create(&f, client_id, "Bail").await.unwrap();
+        let opening = parse(json!({ "record_recent": true }));
+        let opened = matter_get(f.startup(), first.id, opening).await.unwrap();
+        assert!(opened == first);
+        let pinned = matter_pin(f.startup(), second.id).await.unwrap();
+        assert!(pinned.pinned);
+        let lines = async || {
+            let dashboard = dashboard_get(f.startup()).await.unwrap();
+            let section = dashboard.cards.recent_matters.unwrap();
+            let lines = section.matters.into_iter();
+            lines.map(|m| (m.matter_id, m.pinned)).collect::<Vec<_>>()
+        };
+        assert_eq!(lines().await, [(second.id, true), (first.id, false)]);
+
+        let unpinned = matter_unpin(f.startup(), second.id).await.unwrap();
+        assert!(!unpinned.pinned);
+        assert_eq!(lines().await, [(first.id, false)]);
+
+        matter_archive(f.startup(), second.id).await.unwrap();
+        assert_eq!(
+            matter_pin(f.startup(), second.id).await.err(),
+            Some(AppError::validation("matter_id", "matter.archived"))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_pin_and_an_opening_emit_their_own_entity_only() {
+        let f = Fixture::new().await;
+        let client_id = client(&f).await;
+        let id = create(&f, client_id, "Divorce").await.unwrap().id;
+        let seen = f.events_for(&["matter"]).await.len();
+        matter_pin(f.startup(), id).await.unwrap();
+        let options = MatterGetOptions {
+            record_recent: true,
+        };
+        matter_get(f.startup(), id, options).await.unwrap();
+        let events = f
+            .events_after(seen, &["pinned_matter", "recent_matter"])
+            .await;
+        for event in &events {
+            assert_ne!(event.entity, "matter");
+            assert_eq!(event.ids, [id.to_string()]);
+        }
     }
 
     #[tokio::test]

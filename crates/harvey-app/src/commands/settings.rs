@@ -197,7 +197,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(values).unwrap(),
             json!({
-                "widget.reference_only": true,
+                "display.reference_only": true,
                 "ui.sidebar_collapsed": false,
                 "ui.settings_section": "general",
                 "ui.table_sorts": {},
@@ -218,13 +218,13 @@ mod tests {
         let values = get(
             &service,
             &env.ctx,
-            keys(&["widget.reference_only"]).as_deref(),
+            keys(&["display.reference_only"]).as_deref(),
         )
         .await
         .unwrap();
-        assert_eq!(values.widget_reference_only, Some(true));
+        assert_eq!(values.display_reference_only, Some(true));
         let none = get(&service, &env.ctx, Some(&[])).await.unwrap();
-        assert_eq!(none.widget_reference_only, None);
+        assert_eq!(none.display_reference_only, None);
     }
 
     #[tokio::test]
@@ -257,11 +257,11 @@ mod tests {
         let env = env().await;
         let service = production();
         let (result, events) =
-            run_update(&service, &env.ctx, "widget.reference_only", json!(false)).await;
+            run_update(&service, &env.ctx, "display.reference_only", json!(false)).await;
         assert_eq!(result, Ok(()));
         assert_eq!(events, []);
         let values = get(&service, &env.ctx, None).await.unwrap();
-        assert_eq!(values.widget_reference_only, Some(false));
+        assert_eq!(values.display_reference_only, Some(false));
     }
 
     #[tokio::test]
@@ -322,8 +322,13 @@ mod tests {
     #[tokio::test]
     async fn a_refused_update_emits_nothing() {
         let env = env().await;
-        let wrong_type =
-            run_update(&production(), &env.ctx, "widget.reference_only", json!("x")).await;
+        let wrong_type = run_update(
+            &production(),
+            &env.ctx,
+            "display.reference_only",
+            json!("x"),
+        )
+        .await;
         assert!(matches!(
             wrong_type,
             (

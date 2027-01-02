@@ -15,6 +15,7 @@ macro_rules! redacted_debug {
     };
 }
 
+pub mod change_log;
 pub mod client;
 pub mod company;
 pub mod contact_point;
@@ -27,6 +28,7 @@ pub mod numbering;
 mod owner;
 pub mod person;
 pub mod person_company;
+pub mod quick_matter;
 pub mod ref_value;
 pub mod references;
 pub mod rich_text;

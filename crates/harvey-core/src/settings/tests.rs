@@ -708,7 +708,7 @@ fn the_production_registry_is_sound() {
     assert_eq!(
         SettingsValues::KEYS,
         [
-            "widget.reference_only",
+            "display.reference_only",
             "ui.sidebar_collapsed",
             "ui.settings_section",
             "ui.table_sorts",
@@ -731,7 +731,7 @@ fn the_production_registry_is_sound() {
         serde_json::to_value(&values).unwrap(),
         Value::Object(defaults)
     );
-    assert_eq!(values.widget_reference_only, Some(true));
+    assert_eq!(values.display_reference_only, Some(true));
     assert_eq!(values.ui_sidebar_collapsed, Some(false));
     assert_eq!(UI_SIDEBAR_COLLAPSED.scope, Scope::Device);
     assert_eq!(UI_SIDEBAR_COLLAPSED.exposure, Exposure::Ui);
@@ -765,7 +765,7 @@ fn the_production_registry_is_sound() {
     assert_eq!(STARTUP_LOGIN_ITEM_DEFAULTED.exposure, Exposure::Internal);
     assert!(!STARTUP_LOGIN_ITEM_DEFAULTED.default_value());
 
-    assert_eq!(WIDGET_REFERENCE_ONLY.scope, Scope::Shared);
+    assert_eq!(DISPLAY_REFERENCE_ONLY.scope, Scope::Shared);
     assert_eq!(values.contacts_person_identity_fields_enabled, Some(false));
     assert_eq!(CONTACTS_PERSON_IDENTITY_FIELDS_ENABLED.scope, Scope::Shared);
     assert_eq!(UI_WINDOW_STATE.scope, Scope::Device);
@@ -787,7 +787,7 @@ fn the_production_registry_is_sound() {
     );
     assert_eq!(
         format!("{REGISTRY:?}"),
-        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "ui.prospects_view", "contacts.person_identity_fields_enabled", "backup.interval_hours", "backup.retention.all_hours", "backup.retention.daily_days", "backup.retention.monthly_months", "ui.window_state", "ui.settings_window_state", "backup.key_ref", "backup.recovery_key_saved_at", "backup.folder", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at", "startup.login_item_defaulted"]"#
+        r#"["display.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "ui.prospects_view", "contacts.person_identity_fields_enabled", "backup.interval_hours", "backup.retention.all_hours", "backup.retention.daily_days", "backup.retention.monthly_months", "ui.window_state", "ui.settings_window_state", "backup.key_ref", "backup.recovery_key_saved_at", "backup.folder", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at", "startup.login_item_defaulted"]"#
     );
     for key in [
         ONBOARDING_STEPS.key,
@@ -816,7 +816,7 @@ fn the_production_registry_is_sound() {
     }
     assert!(ONBOARDING_STEPS.default_value().is_empty());
     assert_eq!(ONBOARDING_COMPLETED_AT.default_value(), None);
-    assert!(format!("{WIDGET_REFERENCE_ONLY:?}").contains("widget.reference_only"));
+    assert!(format!("{DISPLAY_REFERENCE_ONLY:?}").contains("display.reference_only"));
 }
 
 #[test]
@@ -886,7 +886,7 @@ fn settings_values_export_optional_dotted_fields() {
     let out = specta_typescript::primitives::inline(&ts, &types, &dt).unwrap();
     // Optional in TypeScript. The serde rename to the dotted key (and dropping `| null` for a field skipped when
     // `None`) is applied by `specta_serde` when tauri-specta exports `bindings.ts`: checked there (harvey-app).
-    assert!(out.contains("widget_reference_only?: boolean"), "{out}");
+    assert!(out.contains("display_reference_only?: boolean"), "{out}");
     // Unset fields are left out of the JSON, not `null`.
     assert_eq!(
         serde_json::to_value(SettingsValues::default()).unwrap(),

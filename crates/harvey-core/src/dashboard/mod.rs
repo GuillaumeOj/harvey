@@ -19,8 +19,8 @@
 //!
 //! The backup section is not a query: its facts are not in the database, so the caller passes them to `get`.
 //!
-//! The cards belong to their own issues (agenda #107, timers and invoices #123, matters #74, backup #66, MCP
-//! approvals #127); #45 owns the framework and `welcome`, #59 `prospects_by_status`. Logs carry section names and
+//! The cards belong to their own issues (agenda #107, timers and invoices #123, backup #66, MCP
+//! approvals #127); #45 owns the framework and `welcome`, #59 `prospects_by_status`, #74 `recent_matters`. Logs carry section names and
 //! error kinds only, never values. The list of reserved names and the UI side are in
 //! `.orchestrator/features/dashboard-shell-card-framework-and-dashb/api-contract.md`.
 
@@ -32,7 +32,7 @@ pub use repo::{DashboardQuery, DashboardRepo, SqlDashboardRepo};
 pub use service::DashboardService;
 pub use types::{
     BackupSection, Dashboard, DashboardBackupAlert, DashboardCards, DashboardSection,
-    ProspectStatusCount, ProspectsByStatus, Welcome,
+    ProspectStatusCount, ProspectsByStatus, RecentMatters, Welcome,
 };
 
 #[cfg(test)]

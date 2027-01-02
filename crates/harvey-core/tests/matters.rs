@@ -101,7 +101,7 @@ impl Fixture {
     }
 
     async fn is_archived(&self, matter: &Matter) -> bool {
-        let matter = self.matters().get(matter.id).await.unwrap();
+        let matter = self.matters().get(matter.id, false).await.unwrap();
         matter.archived_at.is_some()
     }
 }
@@ -130,7 +130,7 @@ async fn a_new_matter_has_the_defaults() {
     assert_eq!(matter.summary, None);
     assert!(!matter.mcp_excluded);
     assert_eq!((matter.created_at, matter.updated_at), (T0, T0));
-    assert!(f.matters().get(matter.id).await.unwrap() == matter);
+    assert!(f.matters().get(matter.id, false).await.unwrap() == matter);
 
     let log = f.log().await;
     let last = log.last().unwrap();
@@ -465,7 +465,7 @@ async fn refused_fields() {
         }
     }
     assert_eq!(f.log().await.len(), writes);
-    assert!(f.matters().get(matter.id).await.unwrap() == matter);
+    assert!(f.matters().get(matter.id, false).await.unwrap() == matter);
 
     // 200 characters, not bytes.
     let text = "é".repeat(200);
@@ -525,7 +525,7 @@ async fn an_update_changes_each_field_and_writes_once() {
         changed.sort_unstable();
         assert_eq!(changed, columns, "{fields}");
         assert!(before.is_some());
-        assert!(f.matters().get(matter.id).await.unwrap() == next);
+        assert!(f.matters().get(matter.id, false).await.unwrap() == next);
         matter = next;
     }
     assert_eq!(
@@ -543,7 +543,10 @@ async fn an_update_changes_each_field_and_writes_once() {
     let patch = MatterPatch::default();
     let unknown = f.matters().update(Id::new(), &patch, T0).await;
     assert_eq!(unknown.unwrap_err(), NO_MATTER);
-    assert_eq!(f.matters().get(Id::new()).await.unwrap_err(), NO_MATTER);
+    assert_eq!(
+        f.matters().get(Id::new(), false).await.unwrap_err(),
+        NO_MATTER
+    );
 }
 
 #[tokio::test]
@@ -680,7 +683,7 @@ async fn archive_runs_the_hooks_and_restore_does_not() {
     *recorder.refused.lock().unwrap() = Some(matter.id);
     let refused = matters.archive(matter.id).await;
     assert_eq!(refused.unwrap_err(), CoreError::Internal);
-    assert!(matters.get(matter.id).await.unwrap() == matter);
+    assert!(matters.get(matter.id, false).await.unwrap() == matter);
     assert_eq!(f.log().await.len(), skip, "rolled back");
     *recorder.refused.lock().unwrap() = None;
     recorder.take();
@@ -716,7 +719,8 @@ async fn archive_runs_the_hooks_and_restore_does_not() {
     ] {
         assert_eq!(done.unwrap_err(), NO_MATTER);
     }
-    assert!(MATTER_ARCHIVED_HOOKS.is_empty(), "test the new hook too");
+    // `quick_matters.rs` tests the one of the pins and the recent matters.
+    assert_eq!(MATTER_ARCHIVED_HOOKS.len(), 1, "test the new hook too");
 }
 
 #[tokio::test]
@@ -762,7 +766,7 @@ async fn a_client_archives_its_open_matters_when_asked() {
     assert_eq!(recorder.take(), [first.id, second.id]);
     assert!(f.is_archived(&first).await && f.is_archived(&second).await);
     for untouched in [&closed, &gone, &foreign] {
-        let now = f.matters().get(untouched.id).await.unwrap();
+        let now = f.matters().get(untouched.id, false).await.unwrap();
         assert_eq!(now.updated_at, untouched.updated_at);
         assert_eq!(now.archived_at, untouched.archived_at);
     }
@@ -1029,7 +1033,7 @@ async fn hard_deletes_know_the_matters() {
     assert_eq!(linked.unwrap_err(), conflict("client.has_linked_data"));
 
     contacts.person_delete(person.id).await.unwrap();
-    let redacted = f.matters().get(matter.id).await.unwrap();
+    let redacted = f.matters().get(matter.id, false).await.unwrap();
     let text = serde_json::to_string(&redacted.summary).unwrap();
     assert!(text.contains(DELETED_MENTION_LABEL) && !text.contains("SECRET"));
     assert!(redacted.updated_at > matter.updated_at, "another version");

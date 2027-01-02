@@ -55,6 +55,7 @@ export function matter(fields: Partial<Matter> = {}): Matter {
     closed_at: null,
     summary: null,
     mcp_excluded: false,
+    pinned: false,
     archived_at: null,
     created_at: STAMP,
     updated_at: STAMP,

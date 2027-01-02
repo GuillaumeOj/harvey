@@ -83,6 +83,8 @@ pub struct Matter {
     pub summary: Option<RichTextDocument>,
     /// Read only until #114.
     pub mcp_excluded: bool,
+    /// Pinned (#74). Always false for an archived matter.
+    pub pinned: bool,
     pub archived_at: Option<UtcInstant>,
     pub created_at: UtcInstant,
     /// The version to send back as `expected_updated_at`.

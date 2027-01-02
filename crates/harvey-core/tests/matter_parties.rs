@@ -449,7 +449,7 @@ async fn a_stale_version_is_refused_and_a_no_op_writes_nothing() {
     assert_eq!(w.log_len().await, skip);
 
     w.matters.party_remove(changed.id).await.unwrap();
-    let matter_now = w.matters.get(matter.id).await.unwrap();
+    let matter_now = w.matters.get(matter.id, false).await.unwrap();
     assert!(matter_now == matter, "its version does not move");
     let person_now = w.contacts.person_get(person.id).await.unwrap();
     assert!(person_now == person);

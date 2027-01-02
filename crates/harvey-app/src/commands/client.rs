@@ -116,7 +116,7 @@ mod tests {
 
     use super::*;
     use crate::commands::company::company_create;
-    use crate::commands::matter::{matter_create, matter_get};
+    use crate::commands::matter::{MatterGetOptions, matter_create, matter_get};
     use crate::commands::test_support::{Fixture, json_of};
     use crate::events::EntitySource;
     use crate::test_support::parse;
@@ -262,7 +262,10 @@ mod tests {
         let matter = matter_create(f.startup(), parse(input)).await.unwrap();
         f.events_for(&["matter"]).await;
         let archived_matter = async || {
-            matter_get(f.startup(), matter.id)
+            let options = MatterGetOptions {
+                record_recent: false,
+            };
+            matter_get(f.startup(), matter.id, options)
                 .await
                 .unwrap()
                 .archived_at

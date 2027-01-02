@@ -9,7 +9,7 @@ import { MaintenanceContext } from "./context";
 import { DEBOUNCE_MS, SettingRow, writeErrorMessage } from "./SettingRow";
 import { renderSettings } from "./testing";
 
-const KEY = "widget.reference_only";
+const KEY = "display.reference_only";
 
 let stored = false;
 let updates: unknown[] = [];

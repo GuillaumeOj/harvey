@@ -69,12 +69,18 @@ impl<R: DashboardRepo> DashboardService<R> {
                         repo.prospects_by_status(conn, query).await.map(Some),
                         &mut failed,
                     )?;
+                    let recent_matters = run_section(
+                        DashboardSection::RecentMatters,
+                        repo.recent_matters(conn, query).await.map(Some),
+                        &mut failed,
+                    )?;
                     Ok(Dashboard {
                         today,
                         cards: DashboardCards {
                             welcome,
                             backup,
                             prospects_by_status,
+                            recent_matters,
                         },
                         failed,
                     })
@@ -100,26 +106,11 @@ pub(super) fn run_section<T>(
             // Section and kind only: a later error may carry data in its Display.
             tracing::warn!(
                 section = section.as_str(),
-                kind = kind(&e),
+                kind = e.kind(),
                 "dashboard section failed"
             );
             failed.push(section);
             Ok(None)
         }
-    }
-}
-
-/// The variant name of `error`, for logs.
-pub(super) const fn kind(error: &CoreError) -> &'static str {
-    match error {
-        CoreError::NotFound { .. } => "not_found",
-        CoreError::Validation { .. } => "validation",
-        CoreError::Conflict { .. } => "conflict",
-        CoreError::PermissionDenied { .. } => "permission_denied",
-        CoreError::CalendarUnavailable => "calendar_unavailable",
-        CoreError::Maintenance => "maintenance",
-        CoreError::SchemaMismatch => "schema_mismatch",
-        CoreError::Storage => "storage",
-        CoreError::Internal => "internal",
     }
 }

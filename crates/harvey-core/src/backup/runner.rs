@@ -17,6 +17,7 @@ use harvey_backup::{
     WrittenBackup,
 };
 use harvey_db::maintenance::read_state;
+use harvey_db::repos::change_log;
 use harvey_db::{DataDir, LocalDir, MaintenanceStatus};
 use jiff::SignedDuration;
 use jiff::tz::TimeZone;
@@ -755,13 +756,7 @@ impl Inner {
     async fn current(&self, ctx: &Ctx, generation: Option<i64>) -> Option<Current> {
         let generation = generation?;
         let last_change = ctx
-            .read(|conn| {
-                Box::pin(async move {
-                    Ok(sqlx::query_scalar("SELECT max(id) FROM change_log")
-                        .fetch_one(conn)
-                        .await?)
-                })
-            })
+            .read(|conn| Box::pin(async move { Ok(change_log::last_id_to_back_up(conn).await?) }))
             .await;
         Some(Current {
             generation,
