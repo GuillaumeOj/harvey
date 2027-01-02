@@ -649,7 +649,7 @@ All commands typed with `specta`; bindings generated into `ui/src/bindings.ts`; 
 | Mentions | `mention_resolve(targets)` (#51): the current label of each `@` mention (`present`, `deleted`, `unknown`), at most 1 000 targets, read-only, main window only |
 | Numbering | `numbering_get(target)`, `numbering_update`, `numbering_preview`, `numbering_set_next` |
 | Matters | `matter_list/get/create/update/archive/restore`, `matter_duplicate(id, input)` (#75): a new matter with the title, client and practice area of `input`, a new reference and, if asked, the parties of `id` (main window only), `matter_reference_preview(client_id?, practice_area_id?)` (#70): the next reference or what it lacks, read-only; `matter_party_list/add/update/remove` (#71), `matter_pin/unpin` |
-| Notes | `note_list(filter)`, `note_create/update/delete` |
+| Notes | `note_list(filter)` (#77): one page of the notes of a client, a matter or all, the latest first, by type and local dates, with a cursor to the next page and an excerpt instead of the body; `note_get/create/update/delete`. Main window only |
 | Files | `file_pick(owner)` (native picker in Rust), `file_drop(token, owner)`, `file_link_open/reveal/quicklook/relink/remove`, `file_link_check` |
 | Time | `timer_get/start/pause/resume/stop`, `time_entry_list/create/update/delete` (unbilled only), `time_unbilled`, `time_unassigned` |
 | Billing | `fee_agreement_list/get/create/update/sign/new_version`, `invoice_list/get/create_draft/update_draft/delete_draft/issue/create_credit`, `advance_invoice_create`, `invoice_attach_pdf`, `payment_record/reverse`, `balance_get(matter\|client)` |

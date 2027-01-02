@@ -429,6 +429,33 @@ Indexes: `ix_matter_party_matter_id`, `ix_matter_party_person_id`, `ix_matter_pa
 `ux_matter_party_matter_id_company_id_role_id`: a person or a company has a role once on a matter. Free names are not
 covered. Because the owner can change, `repos::matter_party::logged_ids` also reads the `update` rows of `change_log`.
 
+### `note`
+
+Notes, the interaction log (SPEC §7.2, FR-50, #77), from `0015_note.sql` and `0016_note_triggers.sql`. The SQL is in
+`harvey_db::repos::note`. The `CHECK`s mirror the service rules and are a safety net. A note is deleted, never archived:
+there is no `archived_at`. Audit columns included.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key, UUIDv7. |
+| `client_id` | `TEXT NULL` | `client`, `ON DELETE RESTRICT`. A note names a client, a matter or both (`ck_note_owner`). |
+| `matter_id` | `TEXT NULL` | `matter`, `ON DELETE RESTRICT`. With a `client_id`, a matter of that client (triggers). |
+| `type_id` | `TEXT NOT NULL` | A value of `note_type`: foreign key `ON DELETE RESTRICT` and the two `ref.wrong_list` triggers. |
+| `occurred_at` | `TEXT NOT NULL` | UTC instant. |
+| `duration_s` | `INTEGER NULL` | `>= 0` (`ck_note_duration_s`). The service stores 0 as `NULL`. |
+| `title` | `TEXT NOT NULL` | Default `''`; at most 200 characters. |
+| `body_text`, `body_json` | `TEXT NULL` | Rich text. The last columns of the table, after the audit ones: SQLite reads a row from its start, so a list does not go through the long bodies to reach a date. |
+
+`trg_note_matter_client_insert` and `trg_note_matter_client_update` (on `client_id` and `matter_id`) raise
+`note.matter_client_mismatch`. The client of a matter never changes (#70), so `matter` needs no trigger.
+
+Indexes: `ix_note_matter_id_occurred_at_id` and `ix_note_client_id_occurred_at_id`, both `occurred_at DESC, id DESC`
+after the owner, the order of the list; `ix_note_type_id`.
+
+The list (`repos::note::list`) is paged by a keyset on `(occurred_at, id)`, with no total, and reads the first 300
+characters of `body_text`, never a body. A client with the notes of its matters reads both owner indexes, then sorts.
+Without a client, a matter or a type, it scans the table and sorts it.
+
 ## Writing a migration
 
 **Never edit a released migration; add a new one.**

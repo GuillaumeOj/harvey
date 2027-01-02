@@ -343,6 +343,7 @@ rows of `change_log` too.
 | #57 clients (done) | keys to `person` and `company`, four list values (no rich-text field) | `LINKED_DATA`, `reference::REF_USAGES` |
 | #70 matters (done) | a key to `client`, two list values, the `summary` rich-text field | `LINKED_DATA`, `reference::REF_USAGES`, `RICH_TEXT_COLUMNS` |
 | #71 matter parties (done) | keys to `person` and `company`, a role, the `notes` rich-text field | `LINKED_DATA`, `reference::REF_USAGES`, `RICH_TEXT_COLUMNS` |
+| #77 notes (done) | a key to `client`, a type, the `body` rich-text field | `LINKED_DATA`, `reference::REF_USAGES`, `RICH_TEXT_COLUMNS`, `LAST_ACTIVITY_SOURCES` |
 
 A key that is missing from `LINKED_DATA` still refuses the `DELETE` (`ON DELETE RESTRICT`) with the same error.
 
@@ -369,8 +370,9 @@ has its own version. It has no rich-text field. The rules read the semantic of a
   SIREN and a VAT number. That is checked at the creation, at the conversion and when an update touches the billing
   profile, so a change to the company never blocks another edit.
 - **Last activity**: `contacts::LAST_ACTIVITY_SOURCES` is a registry of SQL scalar subqueries on `cl.id`, each giving a
-  UTC instant or a local date; the greatest wins and is returned as a local date. It is empty until notes (#77), time
-  entries (#84), calendar items (#103) and invoices (#93) append theirs.
+  UTC instant or a local date; the greatest wins and is returned as a local date. It has the notes that name the client
+  and those of its matters, archived or not (#77). Time entries (#84), calendar items (#103) and invoices (#93) append
+  theirs.
 - **Archive**: `client_archive` and `client_restore` go through one function on the open `WriteTx`, `set_archived` in
   `contacts/client_service.rs`. In the same transaction, `client_archive` with `archive_open_matters` also
   [archives the open matters](#matters-matters-70) and returns their ids, and `client_restore` restores the matters
@@ -489,6 +491,27 @@ court, chamber, case number, other references and notes. The service part is in 
 - **Delete and history.** `party_remove` is a hard delete, app-only, and its `change_log` keeps what the party was. The
   hard delete of a person or a company is refused while they are a party. Afterwards, `redact_matter_parties` nulls the
   diffs of every party they ever were, one that has another owner today included.
+
+### Notes (`notes`, #77)
+
+`notes::NoteService` holds the dated notes of a client, a matter or both; the `note_*` commands are its adapters, main
+window only. The table is in [schema.md](schema.md#note). Writing a note never moves the version of its client or its
+matter.
+
+- **Owners**: at least one, and a matter given with a client is one of that client. The rules run on the merged note, so
+  one patch can change both; `""` detaches one. A newly attached owner must not be archived. Only what the note itself
+  names counts: a live matter of an archived client takes notes, and a note whose owner was archived since can be edited.
+- **Defaults**: the default type of the list, the instant of the transaction, no title, no duration, no body. A duration
+  of 0 is stored as `NULL`. A date in the future is accepted.
+- **`append_body(id, blocks, base_updated_at)`** reads the body, appends and writes in one transaction, with the version
+  check of an update. It has no command: it is for MCP's `append_to_note` (#113), which reads the note again and retries
+  on `conflict.stale`.
+- **List**: a page follows a cursor, the `occurred_at` and the id of the last note, not an offset, and there is no total:
+  a note added between two pages neither repeats nor hides another. The dates of a range are local days, both included,
+  turned into instants by `start_of_day` and `end_of_day` of `harvey_db::time`, so a day of 23 or 25 hours is right (NFR-05). With a client,
+  `include_matter_notes` adds the notes of its matters; without it, every note that has a matter is left out.
+- **Delete**: a hard delete, app-only. Nothing refers to a note, so nothing prevents it. Its `change_log` diffs become
+  `NULL`.
 
 ## Pages other features add to (`ui/`)
 

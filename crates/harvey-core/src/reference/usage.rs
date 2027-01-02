@@ -34,6 +34,11 @@ pub const REF_USAGES: &[RefUsage] = &[
         column: "role_id",
         list: RefList::PartyRole,
     },
+    RefUsage {
+        table: "note",
+        column: "type_id",
+        list: RefList::NoteType,
+    },
 ];
 
 /// A column of the `client` table.

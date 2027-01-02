@@ -1,6 +1,6 @@
-//! What the person tests (`contacts.rs`), the company tests (`companies.rs`), the client tests
-//! (`client_service.rs`) and the matter tests (`matters.rs`) share: the database, the lists, the audit rows, the contact
-//! points.
+//! What the person tests (`contacts.rs`), the company tests (`companies.rs`), the client tests (`client_service.rs`),
+//! the matter tests (`matters.rs`) and the note tests (`notes.rs`) share: the database, the lists, the audit rows, the
+//! contact points.
 
 use ContactPointKind::Address;
 use harvey_core::contacts::{
@@ -193,6 +193,11 @@ impl Fixture {
                  other_references, notes_json, notes_text, position, updated_at)",
             ),
             (
+                "note",
+                "concat_ws('|', id, client_id, matter_id, type_id, occurred_at, duration_s, title, body_text, body_json, \
+                 updated_at)",
+            ),
+            (
                 "change_log",
                 "concat_ws('|', entity, action, before_json, after_json)",
             ),
@@ -223,6 +228,20 @@ pub struct Log {
     pub id: String,
     pub before: Option<Value>,
     pub after: Option<Value>,
+}
+
+impl Log {
+    /// The columns an `update` row says changed, sorted, without the version.
+    pub fn changed(&self) -> Vec<&str> {
+        let after = self.after.as_ref().unwrap().as_object().unwrap();
+        let mut columns: Vec<&str> = after
+            .keys()
+            .map(String::as_str)
+            .filter(|key| !matches!(*key, "id" | "updated_at"))
+            .collect();
+        columns.sort_unstable();
+        columns
+    }
 }
 
 pub fn point(kind: ContactPointKind, value: &str) -> ContactPointInput {

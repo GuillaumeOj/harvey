@@ -6,11 +6,16 @@ use crate::{Clock, CoreError, LocalDate, UtcInstant};
 
 /// One SQL scalar subquery per source. It reads the client as `cl.id` and gives a UTC instant
 /// (`YYYY-MM-DDTHH:MM:SS.sssZ`), a local date (`YYYY-MM-DD`) or `NULL`; the greatest value wins. For example:
-/// `SELECT max(n.occurred_at) FROM note AS n WHERE n.client_id = cl.id`.
+/// `SELECT max(e.start_date) FROM entry AS e WHERE e.client_id = cl.id`.
 ///
-/// Empty until notes (#77), time entries (#84), calendar items (#103) and invoices (#93) append theirs, so the last
-/// activity is `None`.
-pub const LAST_ACTIVITY_SOURCES: &[&str] = &[];
+/// Time entries (#84), calendar items (#103) and invoices (#93) append theirs.
+pub const LAST_ACTIVITY_SOURCES: &[&str] = &[
+    // The notes that name the client (#77).
+    "SELECT max(n.occurred_at) FROM note AS n WHERE n.client_id = cl.id",
+    // The notes of its matters, archived or not. The inner query takes the first entry of its index for each matter.
+    "SELECT max((SELECT max(n.occurred_at) FROM note AS n WHERE n.matter_id = m.id)) FROM matter AS m \
+     WHERE m.client_id = cl.id",
+];
 
 /// The local date of a value of an activity source: a local date, or a UTC instant read in the user's time zone.
 ///
