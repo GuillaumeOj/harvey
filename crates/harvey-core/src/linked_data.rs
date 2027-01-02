@@ -50,6 +50,11 @@ pub const LINKED_DATA: &[LinkedData] = &[
         column: "client_id",
     },
     LinkedData {
+        target: "client",
+        table: "note",
+        column: "client_id",
+    },
+    LinkedData {
         target: "person",
         table: "matter_party",
         column: "person_id",
