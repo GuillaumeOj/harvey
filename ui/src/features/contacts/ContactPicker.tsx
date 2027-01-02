@@ -3,7 +3,14 @@
  * dossier » and the party dialog (#73): searched, chosen, or created with what is being made.
  */
 import { type ReactNode, type Ref, useId, useRef, useState } from "react";
-import { type FieldValues, useController, useFormContext } from "react-hook-form";
+import {
+  type FieldValues,
+  type Path,
+  type PathValue,
+  type UseFormReturn,
+  useController,
+  useFormContext,
+} from "react-hook-form";
 import { ENTITY_ICONS } from "@/components/editor/mentions/entity-icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -245,6 +252,28 @@ export function ChosenContact(props: ChosenContactProps) {
       {field !== undefined && <ChosenError id={`${id}-error`} name={field} />}
     </div>
   );
+}
+
+/**
+ * Puts the search text in « Nom » of a contact about to be created (`new_person`, `new_company`): a new search text
+ * replaces what was last put there, unless the user changed it. `forget`: once the form has been emptied.
+ */
+export function useNamePrefill<V extends FieldValues>(form: UseFormReturn<V>) {
+  const prefilled = useRef({ person: "", company: "" });
+  return {
+    prefill(kind: ContactEntity, searchText: string) {
+      const name = (kind === "person" ? "new_person.last_name" : "new_company.name") as Path<V>;
+      const text = searchText.trim();
+      const current: string = form.getValues(name);
+      if (current === "" || current === prefilled.current[kind]) {
+        form.setValue(name, text as PathValue<V, Path<V>>, { shouldDirty: true });
+        prefilled.current[kind] = text;
+      }
+    },
+    forget(kind: ContactEntity) {
+      prefilled.current[kind] = "";
+    },
+  };
 }
 
 /** The heading of a contact created with the record, and the way back to the search. */

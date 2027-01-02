@@ -13,15 +13,10 @@ import { cn } from "@/lib/utils";
 import { ContactLink } from "../../../contacts/detail/ContactLink";
 import { ArchivedPill } from "../../../contacts/detail/pills";
 import type { MatterParty } from "../../queries";
+import { KIND_NOUN } from "./partyForm";
 
 /** What the focus goes to after a dialog. */
 export const focusId = (target: "add" | `edit:${string}` | `remove:${string}`) => ({ "data-party-focus": target });
-
-const KIND_NOUN = {
-  person: "contacts.affiliation.field.person",
-  company: "contacts.affiliation.field.company",
-  free: "matters.party.kind.free",
-} as const;
 
 /** « Notes », folded on each visit; open, the read-only editor. */
 function Notes({ notes }: { notes: EditorDocument }) {

@@ -22,7 +22,13 @@ import { t } from "@/i18n";
 import { appErrorOf, formatAppError } from "@/lib/errors";
 import { IpcError } from "@/lib/ipc";
 import { useRefList } from "@/lib/reference/useRefList";
-import { ChosenContact, type ContactChoice, ContactSearch, NewContactHeading } from "../../../contacts/ContactPicker";
+import {
+  ChosenContact,
+  type ContactChoice,
+  ContactSearch,
+  NewContactHeading,
+  useNamePrefill,
+} from "../../../contacts/ContactPicker";
 import {
   CompanyFields,
   companyDraft,
@@ -37,23 +43,23 @@ import {
   personInput,
   personSchema,
 } from "../../../contacts/create/NewPersonModal";
-import { onFormField } from "../../../contacts/create/submit";
+import { underPrefix } from "../../../contacts/create/submit";
 import { useDuplicateAdvice } from "../../../contacts/create/useDuplicateAdvice";
 import { isStale } from "../../../contacts/errors";
-import type { ContactEntity } from "../../../contacts/keys";
+import { type ContactEntity, personName } from "../../../contacts/keys";
 import { useRecord } from "../../../contacts/queries";
 import { useCreateRecord } from "../../../contacts/writes";
 import { explainPartyMissing, usePartyWrites } from "../../parties";
 import { type MatterParty, partiesKey } from "../../queries";
 import {
   creatingOf,
+  KIND_NOUN,
   ownerOf,
   PARTY_TEXT_MAX,
   type PartyValues,
   partyInput,
   partyPatch,
   partySchema,
-  REFERENCES_COUNT_FROM,
   REFERENCES_MAX,
   valuesOf,
 } from "./partyForm";
@@ -104,13 +110,6 @@ function Chosen({ choice, onChange }: { choice: ContactChoice; onChange: () => v
   );
 }
 
-/** The dialog opened on a party starts on « Rôle ». A child of the dialog: its fields are there when this runs. */
-function FocusRole() {
-  const { setFocus } = useFormContext<PartyValues>();
-  useEffect(() => setFocus("role_id"), [setFocus]);
-  return null;
-}
-
 interface PartyDialogProps {
   open: boolean;
   matterId: string;
@@ -134,11 +133,14 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
   /** A refusal said here and not by the modal's banner, which takes the focus to the submit button. */
   const [notice, setNotice] = useState<string | null>(null);
   const form = useForm<PartyValues>({ resolver: zodResolver(partySchema), defaultValues: valuesOf(party) });
-  const values = useWatch({ control: form.control }) as PartyValues;
-  const { kind, new_person, new_company } = values;
-  const creating = creatingOf(values);
+  // Not the whole form: a keystroke in the notes would draw every field again.
+  const [kind, person_id, company_id, creating_person, creating_company, new_person, new_company] = useWatch({
+    control: form.control,
+    name: ["kind", "person_id", "company_id", "creating_person", "creating_company", "new_person", "new_company"],
+  });
+  const creating = creatingOf({ kind, creating_person, creating_company });
   const contactKind: ContactEntity | null = kind === "free" ? null : kind;
-  const chosen = contactKind && values[`${contactKind}_id`];
+  const chosen = contactKind && { person: person_id, company: company_id }[contactKind];
 
   const noticeRef = useRef<HTMLDivElement>(null);
   /** At the top of a body that may be scrolled down: brought into view as it appears. */
@@ -165,8 +167,7 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
   // ---- Owner ----------------------------------------------------------------------------------------------------
 
   const [searchText, setSearchText] = useState({ person: "", company: "" });
-  /** What was last put in « Nom » of each kind: replaced by a new search text, unless the user changed it. */
-  const prefilled = useRef({ person: "", company: "" });
+  const { prefill, forget } = useNamePrefill(form);
 
   const show = (of: ContactEntity, choice: ContactChoice | null, isNew = false) => {
     switched.current = false;
@@ -178,17 +179,11 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
   const emptyDraft = (of: ContactEntity) => {
     if (of === "person") form.setValue("new_person", EMPTY_PERSON);
     else form.setValue("new_company", EMPTY_COMPANY);
-    prefilled.current[of] = "";
+    forget(of);
     setSearchText((last) => ({ ...last, [of]: "" }));
   };
   const startNew = (of: ContactEntity) => {
-    const name = of === "person" ? "new_person.last_name" : "new_company.name";
-    const text = searchText[of].trim();
-    const current = form.getValues(name);
-    if (current === "" || current === prefilled.current[of]) {
-      form.setValue(name, text, { shouldDirty: true });
-      prefilled.current[of] = text;
-    }
+    prefill(of, searchText[of]);
     show(of, null, true);
   };
 
@@ -196,14 +191,13 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
 
   const createContact = async (of: ContactEntity, sent: PartyValues): Promise<ContactChoice> => {
     // Parsed again for the trimmed texts.
-    const onField = (points: Parameters<typeof onFormField>[1]) => (error: unknown) => {
-      const mapped = appErrorOf(onFormField(error, points));
-      throw mapped?.kind === "validation" ? new IpcError({ ...mapped, field: `new_${of}.${mapped.field}` }) : error;
+    const onField = (points: Parameters<typeof underPrefix>[2]) => (error: unknown) => {
+      throw underPrefix(error, `new_${of}`, points);
     };
     if (of === "person") {
       const input = personInput(personSchema.parse(sent.new_person));
       const { id, first_name, last_name } = await createPerson(input).catch(onField(input.contact_points));
-      return { kind: of, id, name: [first_name, last_name].filter(Boolean).join(" ") };
+      return { kind: of, id, name: personName({ first_name, last_name }) };
     }
     const input = companyInput(companySchema.parse(sent.new_company));
     const { id, name } = await createCompany(input).catch(onField(input.contact_points));
@@ -216,17 +210,15 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
 
   const submit = async (sent: PartyValues) => {
     setNotice(null);
-    let contact = sent.kind === "free" ? null : sent[`${sent.kind}_id`];
     let created: ContactChoice | null = null;
     const toCreate = creatingOf(sent);
     if (toCreate) {
       created = await createContact(toCreate, sent);
-      contact = created;
       // Chosen from now on: a second try creates no second one.
       show(toCreate, created);
       emptyDraft(toCreate);
     }
-    const owner = ownerOf(sent, contact);
+    const owner = ownerOf(sent, created ?? (sent.kind === "free" ? null : sent[`${sent.kind}_id`]));
     let id: string;
     try {
       id = base
@@ -238,8 +230,9 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
         { matterId, ...(base && { partyId: base.id }), ...owner, role_id: sent.role_id },
         error,
       );
-      const fresh = base && isStale(error) ? stored(base.id) : undefined;
-      if (base && isStale(error) && !fresh) reason = new IpcError({ kind: "conflict", key: "party.deleted_elsewhere" });
+      const stale = base !== null && isStale(error);
+      const fresh = stale ? stored(base.id) : undefined;
+      if (stale && !fresh) reason = new IpcError({ kind: "conflict", key: "party.deleted_elsewhere" });
       const failure = appErrorOf(reason);
       if (failure?.kind === "conflict" && failure.key === "party.deleted_elsewhere") setDeleted(true);
       let refusedField = false;
@@ -301,6 +294,7 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
       // No room for it beside « Créer quand même ».
       submitHint={modalProps.submitLabel === undefined}
       submitDisabled={deleted}
+      initialFocus={party ? "role_id" : undefined}
       form={form}
       onOpenChange={(next) => !next && onClose()}
     >
@@ -316,7 +310,7 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
         orientation="horizontal"
         options={(["person", "company", "free"] satisfies PartyKind[]).map((value) => ({
           value,
-          label: value === "free" ? t("matters.party.kind.free") : t(`contacts.affiliation.field.${value}`),
+          label: t(KIND_NOUN[value]),
         }))}
       />
       {contactKind === null ? (
@@ -374,12 +368,11 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
         label={t("matters.party.other_references")}
         maxLength={REFERENCES_MAX}
         rows={2}
-        countFrom={REFERENCES_COUNT_FROM}
+        nearLimit
       />
       <Field name="notes" label={t("contacts.group.notes")}>
         <NotesControl />
       </Field>
-      {party && <FocusRole />}
     </QuickCreateModal>
   );
 }

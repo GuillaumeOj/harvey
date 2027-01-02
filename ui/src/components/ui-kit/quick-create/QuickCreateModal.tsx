@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { type FieldValues, type UseFormReturn, useFormState } from "react-hook-form";
+import { type FieldValues, type Path, type UseFormReturn, useFormState } from "react-hook-form";
 import { Keycap } from "@/app/shell/Keycap";
 import { useModalOpen } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
@@ -61,6 +61,8 @@ export interface QuickCreateModalProps<V extends FieldValues> {
   describedBy?: string | undefined;
   /** What a submit made before the modal opened was refused with: shown at once, as that of its own submit. */
   initialError?: unknown;
+  /** The field focused as the modal opens. Default: the first control. */
+  initialFocus?: Path<V> | undefined;
   /** What the focus goes back to, for a modal opened by code that knows it. Default: what had it. */
   opener?: HTMLElement | null | undefined;
   /** The fields. */
@@ -115,6 +117,7 @@ export function QuickCreateModal<V extends FieldValues>({
   submitHint = true,
   describedBy,
   initialError,
+  initialFocus,
   opener,
   children,
 }: QuickCreateModalProps<V>) {
@@ -235,7 +238,12 @@ export function QuickCreateModal<V extends FieldValues>({
           aria-modal="true"
           className="fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-(--kit-modale-largeur) min-w-80 max-w-[90vw] -translate-x-1/2 -translate-y-1/2 animate-[kit-modal-in_var(--duree)_ease-out] flex-col rounded-(--rayon-grand) border border-border bg-card shadow-flottant outline-none"
           onOpenAutoFocus={(event) => {
-            if (initialError === undefined) return;
+            if (initialError === undefined) {
+              if (initialFocus === undefined) return;
+              event.preventDefault();
+              form.setFocus(initialFocus);
+              return;
+            }
             // The field with the error takes the focus.
             if (mapAppErrorToForm(initialError, form)) event.preventDefault();
             else setBanner(formatAppError(initialError));

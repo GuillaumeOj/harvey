@@ -2,6 +2,7 @@ import { type FieldValues, useController, useFormContext, useWatch } from "react
 import { Textarea } from "@/components/ui/input";
 import { t } from "@/i18n";
 import { Field, type FieldBase, useFieldControl } from "./Field";
+import { counterText } from "./TextField";
 
 function TextareaControl({ name, maxLength, rows }: { name: string; maxLength: number; rows: number }) {
   const { control } = useFormContext<FieldValues>();
@@ -22,22 +23,22 @@ function TextareaControl({ name, maxLength, rows }: { name: string; maxLength: n
 }
 
 /**
- * A text of a few lines. The count is there from `countFrom` characters, always by default; the error takes the start
- * of its line. `↩` is a new line.
+ * A text of a few lines. The count is always there, or only near the limit (`nearLimit`, as a `TextField`); the error
+ * takes the start of its line. `↩` is a new line.
  */
 export function TextareaField({
   maxLength,
   rows = 4,
-  countFrom = 0,
+  nearLimit = false,
   ...base
-}: Omit<FieldBase, "help"> & { maxLength: number; rows?: number; countFrom?: number }) {
+}: Omit<FieldBase, "help"> & { maxLength: number; rows?: number; nearLimit?: boolean }) {
   const { control } = useFormContext<FieldValues>();
   const value: unknown = useWatch({ control, name: base.name });
   const count = typeof value === "string" ? value.length : 0;
   return (
     <Field
       {...base}
-      counter={count >= countFrom ? t("form.counter", { count, max: maxLength }) : ""}
+      counter={nearLimit ? (counterText(count, maxLength) ?? "") : t("form.counter", { count, max: maxLength })}
       errorBesideCounter
     >
       <TextareaControl name={base.name} maxLength={maxLength} rows={rows} />

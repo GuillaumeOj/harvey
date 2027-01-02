@@ -5,14 +5,19 @@ import type { EditorDocument } from "@/components/editor/schema";
 import type { ContactChoice } from "../../../contacts/ContactPicker";
 import { type CompanyValues, companySchema, EMPTY_COMPANY } from "../../../contacts/create/NewCompanyModal";
 import { EMPTY_PERSON, type PersonValues, personSchema } from "../../../contacts/create/NewPersonModal";
+import { filled } from "../../../contacts/create/submit";
 import type { ContactEntity } from "../../../contacts/keys";
 import type { MatterParty } from "../../queries";
 
 /** The longest free name, court, chamber and case number. */
 export const PARTY_TEXT_MAX = 200;
 export const REFERENCES_MAX = 500;
-/** The counter of « Autres références » shows from there. */
-export const REFERENCES_COUNT_FROM = 400;
+
+export const KIND_NOUN = {
+  person: "contacts.affiliation.field.person",
+  company: "contacts.affiliation.field.company",
+  free: "matters.party.kind.free",
+} as const;
 
 const base = z.object({
   kind: z.enum(["person", "company", "free"]),
@@ -36,7 +41,11 @@ const base = z.object({
 export type PartyValues = z.infer<typeof base>;
 
 /** The contact being created, `null` when the owner is searched, chosen or a free name. */
-export const creatingOf = ({ kind, creating_person, creating_company }: PartyValues): ContactEntity | null =>
+export const creatingOf = ({
+  kind,
+  creating_person,
+  creating_company,
+}: Pick<PartyValues, "kind" | "creating_person" | "creating_company">): ContactEntity | null =>
   (kind === "person" && creating_person) || (kind === "company" && creating_company) ? kind : null;
 
 const TEXTS = ["court", "chamber", "case_number", "other_references"] as const;
@@ -98,15 +107,13 @@ export function ownerOf(values: PartyValues, contact: ContactChoice | null): Sen
 }
 
 /** What `matter_party_add` gets: the empty texts left out. */
+const textsOf = (values: PartyValues) => Object.fromEntries(TEXTS.map((name) => [name, values[name].trim()]));
+
 export function partyInput(values: PartyValues, owner: SentOwner): MatterPartyCreate_Deserialize {
-  const texts = TEXTS.flatMap((name) => {
-    const value = values[name].trim();
-    return value === "" ? [] : [[name, value]];
-  });
   return {
     ...owner,
     role_id: values.role_id,
-    ...Object.fromEntries(texts),
+    ...filled(textsOf(values)),
     ...(values.notes && { notes: values.notes as MatterPartyCreate_Deserialize["notes"] }),
   };
 }
@@ -116,7 +123,7 @@ export function partyPatch(values: PartyValues, owner: SentOwner, opened: Matter
   return {
     ...owner,
     role_id: values.role_id,
-    ...Object.fromEntries(TEXTS.map((name) => [name, values[name].trim()])),
+    ...textsOf(values),
     // Left alone when untouched: not every stored document is written back as it was read.
     ...(JSON.stringify(values.notes) !== JSON.stringify(valuesOf(opened).notes) && {
       notes: (values.notes ?? []) as MatterPartyPatch_Deserialize["notes"],

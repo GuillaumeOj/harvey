@@ -1,4 +1,5 @@
 // The whole app on the matters, over `FakeMatters` beside the fakes of contacts and clients.
+import { personName } from "@/features/contacts/keys";
 import { registerMatterModal } from "@/features/matters/create/register";
 import { status } from "./clients";
 import { FakeApp, refValue, setUpClientsApp } from "./clientsApp";
@@ -32,7 +33,7 @@ export class FakeMattersApp extends FakeApp {
     this.matters.contactOf = (kind, id) => {
       const record = (kind === "person" ? this.contacts.persons : this.contacts.companies).get(id);
       if (!record) return undefined;
-      const display_name = "name" in record ? record.name : `${record.first_name ?? ""} ${record.last_name}`.trim();
+      const display_name = "name" in record ? record.name : personName(record);
       return { display_name, archived: record.archived_at !== null };
     };
     this.matters.partyRole = (id) => {
