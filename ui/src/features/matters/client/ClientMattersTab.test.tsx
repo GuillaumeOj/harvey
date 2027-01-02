@@ -74,7 +74,9 @@ describe("the « Dossiers » tab", () => {
     const row = group("Ouverts").getAllByRole("link")[0] as HTMLElement;
     expect(row).toHaveAccessibleName("2027-0012, Divorce, open, ouvert le 04/01/2027");
     const main = screen.getByRole("main");
-    expect((await axe.run(main, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+    expect((await act(() => axe.run(main, { rules: { "color-contrast": { enabled: false } } }))).violations).toEqual(
+      [],
+    );
     await user.click(row);
     await waitFor(() => expect(router.state.location.pathname).toBe("/dossiers/new"));
   });

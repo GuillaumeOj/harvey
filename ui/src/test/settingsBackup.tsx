@@ -10,6 +10,7 @@ import { createQueryClient } from "@/lib/query/client";
 import { SettingsApp } from "@/settings/SettingsApp";
 import { renderSettings } from "@/settings/testing";
 import { makeStatus, settle } from "./backup";
+import { DEFAULT_SETTINGS, defaultAnswer } from "./defaults";
 
 /** Not a key, and never the text of anything else on the page. */
 export const FAKE_KEY = "AGE-SECRET-KEY-1\nTEST TEST TEST TEST TEST\nTEST TEST TEST TEST TEST\nTEST TEST TEST TEST TE";
@@ -35,14 +36,7 @@ export function mockSettingsBackup(status: Partial<BackupStatus> = {}) {
   const backend = {
     status: makeStatus(status),
     files: [makeFile("a")] as BackupFile[],
-    settings: {
-      "ui.settings_section": "backup",
-      "contacts.person_identity_fields_enabled": false,
-      "backup.interval_hours": 4,
-      "backup.retention.all_hours": 48,
-      "backup.retention.daily_days": 30,
-      "backup.retention.monthly_months": 12,
-    } as Record<string, unknown>,
+    settings: { ...DEFAULT_SETTINGS, "ui.settings_section": "backup" } as Record<string, unknown>,
     maintenance: { active: false, restart_required: false },
     /** Overrides an answer, by command name. */
     answers: {} as Record<string, (args: never) => unknown>,
@@ -80,8 +74,16 @@ export function mockSettingsBackup(status: Partial<BackupStatus> = {}) {
             : { kind: "saved" };
         case "backup_recovery_key_import":
           return { active: true };
-        default:
+        case "backup_key_replace":
+        case "backup_recovery_key_confirm_saved":
+        case "backup_restore_pick_file":
+        case "backup_restore_commit":
+        case "backup_restore_cancel":
+        case "window_print":
+        case "settings_window_close":
           return null;
+        default:
+          return defaultAnswer(cmd);
       }
     },
     { shouldMockEvents: true },

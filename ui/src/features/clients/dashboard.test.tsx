@@ -71,7 +71,9 @@ describe("the card", () => {
     const colour: RefColor = STATUSES[0]?.color ?? "indigo";
     const segment = group.querySelector<SVGElement>('[data-segment="new"]');
     expect(segment?.style.getPropertyValue("--segment")).toBe(`var(--liste-${colour})`);
-    expect((await axe.run(group, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+    expect((await act(() => axe.run(group, { rules: { "color-contrast": { enabled: false } } }))).violations).toEqual(
+      [],
+    );
   });
 
   it("draws a full ring for one status, and folds the small ones into « Autres », which leads nowhere", async () => {

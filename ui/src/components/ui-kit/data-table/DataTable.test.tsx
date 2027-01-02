@@ -241,6 +241,8 @@ describe("DataTable: structure and roles", () => {
     await user.click(screen.getByRole("button", { name: "Filtrer" }));
     await user.click(await screen.findByRole("radio", { name: "Actif" }));
     await user.keyboard("{Escape}");
+    // The count is announced a moment after the filter: during a slow audit, that would be outside `act`.
+    await waitFor(() => expect(status()).toHaveTextContent("3 sur 5 résultats"));
     expect((await axe.run(container)).violations).toEqual([]);
     // Three full axe runs: about 0.2 s alone, but over 5 s when `lefthook run check-all` runs cargo alongside.
   }, 20_000);

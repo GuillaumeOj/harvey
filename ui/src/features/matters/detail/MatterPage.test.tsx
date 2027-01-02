@@ -7,6 +7,7 @@ import { flushAll } from "@/components/editor/autosave/registry";
 import type { EditorDocument } from "@/components/editor/schema";
 import { getToasts } from "@/components/ui-kit";
 import { doc, texts } from "@/test/autosave";
+import { settle } from "@/test/backup";
 import { press, renderContactsApp } from "@/test/contactsApp";
 import { typeAtEnd } from "@/test/editor";
 import { areaTag, matter } from "@/test/matters";
@@ -84,8 +85,11 @@ describe("the header", () => {
     expect(tabs()).toEqual(["Résumé"]);
     await editor();
     expect(
-      (await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } }))
-        .violations,
+      (
+        await act(() =>
+          axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } }),
+        )
+      ).violations,
     ).toEqual([]);
   });
 
@@ -108,7 +112,7 @@ describe("the header", () => {
     const { user } = await open();
     await user.click(title());
     await user.keyboard(" et fils");
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await settle(700);
     expect(updates()).toEqual([]);
     await user.keyboard("{Escape}");
     expect(title()).toHaveValue("Divorce Martin");

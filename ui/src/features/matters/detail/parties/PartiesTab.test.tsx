@@ -135,9 +135,11 @@ describe("the list", () => {
     expect(notes).toHaveAttribute("aria-expanded", "true");
     expect(await within(first).findByRole("textbox", { name: "Notes" })).toHaveTextContent("Joignable le matin");
 
-    const results = await axe.run(document.body, {
-      rules: { "color-contrast": { enabled: false }, region: { enabled: false } },
-    });
+    const results = await act(() =>
+      axe.run(document.body, {
+        rules: { "color-contrast": { enabled: false }, region: { enabled: false } },
+      }),
+    );
     expect(results.violations).toEqual([]);
   });
 

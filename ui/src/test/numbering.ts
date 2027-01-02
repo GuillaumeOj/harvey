@@ -12,6 +12,7 @@ import {
   type RefValue_Serialize as RefValue,
 } from "@/bindings";
 import { deferred } from "./autosave";
+import { DEFAULT_SETTINGS, defaultAnswer } from "./defaults";
 import { seedLists } from "./reference";
 
 export const PRESETS: NumberingPreset[] = [
@@ -103,13 +104,10 @@ export function mockNumberingBackend() {
       case "ref_list":
         return args.list === "practice_area" ? structuredClone(backend.areas) : [];
       case "settings_get":
-        return { "ui.settings_section": backend.storedSection };
-      case "settings_update":
-        return null;
-      case "maintenance_status":
-        return { active: false, restart_required: false };
+        return { ...DEFAULT_SETTINGS, "ui.settings_section": backend.storedSection };
+      // The other sections, when a test goes there.
       default:
-        return undefined;
+        return defaultAnswer(cmd);
     }
   };
   mockIPC(

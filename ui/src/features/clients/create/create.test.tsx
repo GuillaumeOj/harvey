@@ -71,7 +71,9 @@ describe("the contact", () => {
     expect(
       within(screen.getByRole("group", { name: "Sociétés" })).getByRole("option", { name: /Aubry Conseil.*société/ }),
     ).toBeInTheDocument();
-    expect((await axe.run(dialog(), { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+    expect(
+      (await act(() => axe.run(dialog(), { rules: { "color-contrast": { enabled: false } } }))).violations,
+    ).toEqual([]);
   });
 
   it("is required", async () => {
@@ -583,7 +585,9 @@ describe.each([
       expect(button("Créer quand même")).toBeInTheDocument();
       expect(within(dialog()).queryByText("↩")).not.toBeInTheDocument();
       expect(field(/^Courriel/)).toHaveFocus();
-      expect((await axe.run(dialog(), { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+      expect(
+        (await act(() => axe.run(dialog(), { rules: { "color-contrast": { enabled: false } } }))).violations,
+      ).toEqual([]);
 
       await user.clear(field(/^Courriel/));
       expectNoPanel();

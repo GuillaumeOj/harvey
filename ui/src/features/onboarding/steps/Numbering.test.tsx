@@ -51,7 +51,9 @@ describe("onboarding numbering step", () => {
       /Utilise le code du domaine d’activité.*Exemple\s: FAM-2027-001/,
     );
     expect(screen.queryByText("Votre format actuel")).toBeNull();
-    expect((await axe.run(container, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+    expect(
+      (await act(() => axe.run(container, { rules: { "color-contrast": { enabled: false } } }))).violations,
+    ).toEqual([]);
   });
 
   it("reads the examples again when the local day changes", async () => {

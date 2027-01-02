@@ -1,5 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { AppError, RefColor, RefList, RefSemantic, RefValue_Serialize as RefValue } from "@/bindings";
+import { defaultAnswer } from "./defaults";
 
 type Seed = [label: string, extra?: Partial<RefValue>];
 
@@ -149,10 +150,8 @@ export function mockRefBackend(lists: Partial<Record<RefList, RefValue[]>>) {
         values.splice(values.indexOf(value), 1);
         return null;
       }
-      case "maintenance_status":
-        return { active: false };
       default:
-        return undefined;
+        return defaultAnswer(cmd);
     }
   };
   mockIPC(

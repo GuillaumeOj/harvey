@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/lib/ipc";
-import { EMPTY_PROFILE } from "@/test/firm";
+import { DEFAULT_ANSWERS, DEFAULT_SETTINGS, defaultAnswer } from "@/test/defaults";
 import { mockNumberingBackend, refused } from "@/test/numbering";
 import { teardownTauriMocks } from "@/test/tauri";
 import { ENDED_BANNER_MS, RECHECK_MS } from "./maintenance";
@@ -17,25 +17,31 @@ let writes: unknown[];
 let aboutResult: () => unknown;
 let maintenance: boolean;
 
+const settingsIn = (stored: string) => ({ ...DEFAULT_SETTINGS, "ui.settings_section": stored });
+const about = (version = "0.1.0", schema_version = 7) => ({
+  ...DEFAULT_ANSWERS.settings_about(),
+  version,
+  schema_version,
+});
+
 beforeEach(() => {
   section = "general";
   calls = [];
   writes = [];
   maintenance = false;
-  aboutResult = () => ({ version: "0.1.0", build_channel: "release", schema_version: 7 });
+  aboutResult = () => about();
   mockIPC(
     (cmd, args) => {
       calls.push(cmd);
-      if (cmd === "settings_get")
-        return { "ui.settings_section": section, "contacts.person_identity_fields_enabled": false };
+      if (cmd === "settings_get") return settingsIn(section);
       if (cmd === "settings_update") {
         writes.push(args);
         section = (args as { value: string }).value;
         return null;
       }
       if (cmd === "settings_about") return aboutResult();
-      if (cmd === "maintenance_status") return { active: maintenance };
-      if (cmd === "firm_profile_get") return EMPTY_PROFILE;
+      if (cmd === "maintenance_status") return { active: maintenance, restart_required: false };
+      return defaultAnswer(cmd);
     },
     { shouldMockEvents: true },
   );
@@ -94,10 +100,8 @@ describe("SettingsApp: navigation", () => {
   it("keeps the section the user picked when saving it fails", async () => {
     mockIPC(
       (cmd) => {
-        if (cmd === "settings_get")
-          return { "ui.settings_section": "general", "contacts.person_identity_fields_enabled": false };
         if (cmd === "settings_update") throw { kind: "storage" };
-        if (cmd === "maintenance_status") return { active: false };
+        return defaultAnswer(cmd);
       },
       { shouldMockEvents: true },
     );
@@ -147,7 +151,9 @@ describe("SettingsApp: navigation", () => {
   it("refetches its settings on entity_changed", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     renderSettings(<SettingsApp />);
-    await waitFor(() => expect(calls.filter((c) => c === "settings_get").length).toBeGreaterThan(0));
+    await screen.findByRole("textbox", { name: "Nom du cabinet" });
+    // The window reads everything again 100 ms after it starts to listen: that read is not the event's.
+    await act(() => vi.advanceTimersByTimeAsync(200));
     const before = calls.filter((c) => c === "settings_get").length;
     await act(async () => {
       await events.entityChanged.emit({ entity: "settings", ids: [], source: "app" });
@@ -188,7 +194,7 @@ describe("SettingsApp: À propos", () => {
     ["inactive", "Désactivé", "FileVault n’est pas activé sur ce Mac. Pour protéger le secret professionnel"],
     ["unknown", "Non vérifié", "Harvey n’a pas pu vérifier l’état de FileVault."],
   ])("shows FileVault %s as a word, with its line under the row", async (filevault, word, hint) => {
-    aboutResult = () => ({ version: "0.1.0", build_channel: "release", schema_version: 7, filevault });
+    aboutResult = () => ({ ...about(), filevault });
     renderSettings(<SettingsApp />);
     const group = await screen.findByRole("group", { name: "Chiffrement du disque" });
     const row = await within(group).findByRole("group", { name: `FileVault ${word}` });
@@ -204,7 +210,7 @@ describe("SettingsApp: À propos", () => {
   });
 
   it("names a development build", async () => {
-    aboutResult = () => ({ version: "0.1.0", build_channel: "dev", schema_version: 7 });
+    aboutResult = () => ({ ...about(), build_channel: "dev" });
     renderSettings(<SettingsApp />);
     expect(await screen.findByText("Développement")).toBeInTheDocument();
   });
@@ -229,7 +235,7 @@ describe("SettingsApp: À propos", () => {
     let fail = true;
     aboutResult = () => {
       if (fail) throw { kind: "storage" };
-      return { version: "0.2.0", build_channel: "release", schema_version: 8 };
+      return about("0.2.0", 8);
     };
     renderSettings(<SettingsApp />);
     expect(
@@ -261,7 +267,7 @@ describe("SettingsApp: À propos", () => {
     let locked = true;
     aboutResult = () => {
       if (locked) throw { kind: "maintenance" };
-      return { version: "0.3.0", build_channel: "release", schema_version: 9 };
+      return about("0.3.0", 9);
     };
     renderSettings(<SettingsApp />);
     expect(await screen.findByText("Maintenance en cours")).toBeInTheDocument();
@@ -326,7 +332,7 @@ describe("SettingsApp: maintenance banner", () => {
     let locked = true;
     aboutResult = () => {
       if (locked) throw { kind: "maintenance" };
-      return { version: "0.4.0", build_channel: "release", schema_version: 1 };
+      return about("0.4.0", 1);
     };
     renderSettings(<SettingsApp />);
     expect(await screen.findByText("Maintenance en cours")).toBeInTheDocument();
@@ -339,8 +345,9 @@ describe("SettingsApp: maintenance banner", () => {
   it("stays silent when maintenance_status fails", async () => {
     mockIPC(
       (cmd) => {
-        if (cmd === "settings_get") return { "ui.settings_section": "calendar" };
+        if (cmd === "settings_get") return settingsIn("calendar");
         if (cmd === "maintenance_status") throw { kind: "internal" };
+        return defaultAnswer(cmd);
       },
       { shouldMockEvents: true },
     );
@@ -396,15 +403,16 @@ describe("SettingsApp: announcements", () => {
   it("says the same message again when it is repeated", async () => {
     mockIPC(
       (cmd) => {
-        if (cmd === "settings_get") return { "ui.settings_section": "startup" };
-        if (cmd === "maintenance_status") return { active: false };
-        if (cmd === "login_item_status") return "not_registered";
+        if (cmd === "settings_get") return settingsIn("startup");
         if (cmd === "login_item_set") return "not_found";
+        return defaultAnswer(cmd);
       },
       { shouldMockEvents: true },
     );
     renderSettings(<SettingsApp />);
-    const toggle = await screen.findByRole("switch");
+    // « Général », with its own switch, shows until the stored section is known.
+    const panel = await screen.findByRole("tabpanel", { name: "Démarrage" });
+    const toggle = await within(panel).findByRole("switch");
     const region = document.querySelector("[role=status].sr-only") as HTMLElement;
     const texts: string[] = [];
     const observer = new MutationObserver(() => {

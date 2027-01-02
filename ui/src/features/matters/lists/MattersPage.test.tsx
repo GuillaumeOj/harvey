@@ -123,8 +123,11 @@ describe("the list of matters", () => {
     }
     expect(within(castel).getByText("Non renseigné")).toBeInTheDocument();
     expect(
-      (await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } }))
-        .violations,
+      (
+        await act(() =>
+          axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } }),
+        )
+      ).violations,
     ).toEqual([]);
   });
 

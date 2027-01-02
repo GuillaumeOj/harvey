@@ -127,7 +127,9 @@ describe("the page", () => {
     expect(header.getByRole("link", { name: "Appeler 06 12 34 56 78" })).toBeInTheDocument();
     await screen.findByText("Gérante");
     const main = screen.getByRole("main");
-    expect((await axe.run(main, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+    expect((await act(() => axe.run(main, { rules: { "color-contrast": { enabled: false } } }))).violations).toEqual(
+      [],
+    );
   });
 
   it("of a client: its section, no conversion, « Nouveau dossier » ready", async () => {
@@ -534,7 +536,8 @@ describe("the billing dialog", () => {
     );
     expect(field(/^SIREN/)).toHaveAccessibleDescription(/^Laissez vide pour reprendre\s: 552\s081\s317$/);
     expect(
-      (await axe.run(screen.getByRole("dialog"), { rules: { "color-contrast": { enabled: false } } })).violations,
+      (await act(() => axe.run(screen.getByRole("dialog"), { rules: { "color-contrast": { enabled: false } } })))
+        .violations,
     ).toEqual([]);
     await user.type(field(/^Nom de facturation/), "Benali SAS");
     await user.type(field(/^Adresse/), "1 place Royale");

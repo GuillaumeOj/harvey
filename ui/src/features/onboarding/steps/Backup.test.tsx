@@ -118,9 +118,11 @@ const toKey = async (user: ReturnType<typeof userEvent.setup>) => {
   await screen.findByText(/AGE-SECRET-KEY-1/, { selector: "[role=group] pre" });
 };
 const noViolation = async (element: Element) => {
-  const { violations } = await axe.run(element, {
-    rules: { "color-contrast": { enabled: false }, region: { enabled: false } },
-  });
+  const { violations } = await act(() =>
+    axe.run(element, {
+      rules: { "color-contrast": { enabled: false }, region: { enabled: false } },
+    }),
+  );
   expect(violations.map((v) => v.id)).toEqual([]);
 };
 
