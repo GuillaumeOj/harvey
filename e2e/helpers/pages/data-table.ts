@@ -1,4 +1,4 @@
-// The table of a list: Personnes, Sociétés, Clients, Prospects.
+// The table of a list: Personnes, Sociétés, Clients, Prospects, Dossiers.
 
 import { byRole, byRoleShowing, byText } from "../../support/selectors.ts";
 import { label } from "./labels.ts";
@@ -10,6 +10,7 @@ const EMPTY_TITLES = [
   "empty.societes.title",
   "empty.clients.title",
   "empty.prospects.title",
+  "empty.dossiers.title",
 ] as const;
 
 /** In place of a list that has no record at all. */

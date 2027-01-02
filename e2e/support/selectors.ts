@@ -10,6 +10,7 @@ const IMPLICIT_TAGS: Record<string, readonly string[]> = {
   button: ["button"],
   heading: ["h1", "h2", "h3", "h4", "h5", "h6"],
   textbox: ["input", "textarea"],
+  radio: ['input[@type="radio"]'],
   link: ["a"],
   navigation: ["nav"],
   main: ["main"],
@@ -67,7 +68,7 @@ export function byRoleShowing(role: string, ...texts: readonly string[]): string
 
 /** The title of a page, its only `h1`. The headings of its cards can have the name of another page (« Sociétés »). */
 export function byPageTitle(title: string): string {
-  return `//h1[normalize-space(.)=${xpathLiteral(title)}]`;
+  return `//h1[${NAME}=${xpathLiteral(title)}]`;
 }
 
 /** The control of a `<label>`. A label may go on with a mark, e.g. « (facultatif) ». */
