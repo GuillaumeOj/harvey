@@ -92,7 +92,19 @@ function matterRow(record: Matter): MatterRow_Serialize {
   };
 }
 
+/** What `matter_party_add` and `matter_party_update` are sent. */
+type PartyFields = Partial<
+  Record<"person_id" | "company_id" | "free_name" | "role_id" | "court" | "chamber" | "case_number", string | null>
+> & { other_references?: string | null; notes?: unknown };
+
 export class FakeMatters extends FakeBackend {
+  /** The person or company a party is sent, `undefined` when it does not exist. */
+  contactOf: (kind: "person" | "company", id: string) => { display_name: string; archived: boolean } | undefined = (
+    _,
+    id,
+  ) => (this.contacts.has(id) ? { display_name: "Contact", archived: false } : undefined);
+  /** The role a party is sent. */
+  partyRole: (id: string) => RefTag_Serialize = (id) => refTag(id, null);
   matters = new Map<string, Matter>();
   parties = new Map<string, MatterParty_Serialize>();
   clients = new Map<string, Client>([["k1", clientRecord({ stage: "client" })]]);
@@ -218,14 +230,65 @@ export class FakeMatters extends FakeBackend {
     return { client: write(STAMP), matter_ids: open.map((m) => m.id) };
   }
 
+  /** The parties in the server's order, then the id. */
+  private partiesOf(matterId: string): MatterParty_Serialize[] {
+    return [...this.parties.values()]
+      .filter((p) => p.matter_id === matterId)
+      .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  }
+
+  /** The owner `fields` give, as the columns of the party; `null` when they give none. */
+  private owner(fields: PartyFields): Partial<MatterParty_Serialize> | null {
+    const { person_id, company_id, free_name } = fields;
+    const given = [person_id, company_id, free_name].filter((value) => value != null);
+    if (given.length === 0) return null;
+    if (given.length > 1) throw { kind: "validation", field: "person_id", key: "party.owner_required" };
+    const none = { person_id: null, company_id: null, archived: false };
+    if (free_name != null) {
+      if (free_name.trim() === "") throw { kind: "validation", field: "free_name", key: "party.free_name_required" };
+      return { ...none, kind: "free", display_name: free_name.trim() };
+    }
+    const kind = person_id != null ? "person" : "company";
+    const id = (person_id ?? company_id) as string;
+    const contact = this.contactOf(kind, id);
+    if (!contact) throw { kind: "not_found" };
+    return { ...none, ...contact, kind, [`${kind}_id`]: id };
+  }
+
+  /** `next` with what `fields` change, checked as the server does. */
+  private merged(next: MatterParty_Serialize, fields: PartyFields): MatterParty_Serialize {
+    const merged = { ...next, ...this.owner(fields) };
+    if (fields.role_id != null) merged.role = this.partyRole(fields.role_id);
+    for (const name of ["court", "chamber", "case_number", "other_references"] as const) {
+      const value = fields[name];
+      if (value != null) merged[name] = value.trim() || null;
+    }
+    const { notes } = fields;
+    if (notes != null)
+      merged.notes = (Array.isArray(notes) && notes.length === 0 ? null : notes) as typeof merged.notes;
+    const taken = this.partiesOf(merged.matter_id).some(
+      (other) =>
+        other.id !== merged.id &&
+        merged.kind !== "free" &&
+        other.person_id === merged.person_id &&
+        other.company_id === merged.company_id &&
+        other.role.id === merged.role.id,
+    );
+    if (taken) throw { kind: "conflict", key: "party.duplicate" };
+    return merged;
+  }
+
   private partyCommand(cmd: string, id: string, args: Args) {
     if (cmd === "matter_party_list" || cmd === "matter_party_add") {
-      if (!this.matters.has(args.matterId as string)) throw { kind: "not_found" };
-      if (cmd === "matter_party_list") {
-        return structuredClone([...this.parties.values()].filter((p) => p.matter_id === args.matterId));
-      }
-      const { free_name, court } = args.input as { free_name?: string; court?: string };
-      const added = party({ id: `y${this.stamp()}`, display_name: free_name ?? "Contact", court: court ?? null });
+      const matterId = args.matterId as string;
+      if (!this.matters.has(matterId)) throw { kind: "not_found" };
+      if (cmd === "matter_party_list") return structuredClone(this.partiesOf(matterId));
+      const input = args.input as PartyFields;
+      if (!this.owner(input)) throw { kind: "validation", field: "person_id", key: "party.owner_required" };
+      const version = this.stamp();
+      const position = Math.max(-1, ...this.partiesOf(matterId).map((p) => p.position)) + 1;
+      const blank = party({ id: `y${version}`, matter_id: matterId, position, updated_at: version });
+      const added = this.merged(blank, input);
       this.parties.set(added.id, added);
       return structuredClone(added);
     }
@@ -236,6 +299,6 @@ export class FakeMatters extends FakeBackend {
       return null;
     }
     if (args.expectedUpdatedAt !== stored.updated_at) throw { kind: "conflict", key: "conflict.stale" };
-    return this.changeParty(id, args.patch as Partial<MatterParty_Serialize>);
+    return this.changeParty(id, this.merged(stored, args.patch as PartyFields));
   }
 }

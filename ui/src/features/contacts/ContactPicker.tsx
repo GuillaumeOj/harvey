@@ -36,11 +36,13 @@ interface SearchControlProps {
   onTextChange: (text: string) => void;
   search: (query: string) => Promise<ComboboxSearchResult>;
   onChoose: (option: ComboboxOption) => void;
+  /** `false`: the field appears without a move of the focus (the party dialog, on a switch of kind). */
+  autoFocus?: boolean | undefined;
   /** The text that matched nothing (`""` in an empty database), `null` once something is found or a search fails. */
   onEmpty: (query: string | null) => void;
 }
 
-function SearchControl({ name, search, onChoose, onEmpty, ...props }: SearchControlProps) {
+function SearchControl({ name, search, onChoose, onEmpty, autoFocus = true, ...props }: SearchControlProps) {
   const { control } = useFormContext<FieldValues>();
   const { field } = useController({ control, name });
   /** The last text searched: an answer to an earlier one that arrives after it says nothing. */
@@ -51,7 +53,7 @@ function SearchControl({ name, search, onChoose, onEmpty, ...props }: SearchCont
       {...useFieldControl()}
       ref={field.ref}
       mode="choice"
-      autoFocus
+      autoFocus={autoFocus}
       maxLength={SEARCH_MAX_LENGTH}
       placeholder={placeholder}
       value={null}
@@ -138,6 +140,7 @@ interface ContactSearchProps {
   noMatch: string;
   /** Those searched and offered for creation. */
   kinds?: readonly ContactEntity[];
+  autoFocus?: boolean;
   text: string;
   onTextChange: (text: string) => void;
   onChoose: (contact: ContactChoice) => void;
