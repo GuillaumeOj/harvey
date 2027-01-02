@@ -265,10 +265,11 @@ describe("the duplication", () => {
         input: { title: "Divorce Aubry (copie)", client_id: "k-a", practice_area_id: "family", copy_parties: true },
       },
     ]);
+    // Before it expires on a loaded machine.
+    expect(toasts()).toContain("Dossier dupliqué");
     const heading = await screen.findByRole("heading", { level: 1, name: "Divorce Aubry (copie)" });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(main.scrollTop).toBe(0);
-    expect(toasts()).toContain("Dossier dupliqué");
   });
 
   it("gives the reference in the toast when it is not the one of the preview", async () => {
