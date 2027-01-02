@@ -1744,6 +1744,27 @@ async fn linked_data_refuses_the_delete() {
 }
 
 #[tokio::test]
+async fn a_client_with_a_note_is_not_hard_deleted() {
+    let f = Fixture::seeded().await;
+    let client = f.client(json!({})).await.unwrap();
+    f.exec(
+        "INSERT INTO note (id, client_id, type_id, occurred_at, created_at, updated_at, created_by, updated_by) \
+         SELECT '0190a5c0-0000-7000-8000-00000000000a', cl.id, v.id, cl.created_at, cl.created_at, cl.created_at, \
+         cl.created_by, cl.created_by FROM client AS cl, ref_value AS v \
+         WHERE cl.id = ? AND v.list = 'note_type' AND v.is_default = 1",
+        &[&client.id.to_string()],
+    )
+    .await;
+    let before = f.dump().await;
+    let svc = ContactService::new(f.ctx.clone());
+    let linked = Err(conflict("client.has_linked_data"));
+    assert_eq!(svc.client_delete(client.id).await, linked);
+    assert_eq!(f.dump().await, before);
+    f.exec("DELETE FROM note", &[]).await;
+    svc.client_delete(client.id).await.unwrap();
+}
+
+#[tokio::test]
 async fn only_the_app_hard_deletes() {
     let f = Fixture::seeded().await;
     let client = f.client(json!({})).await.unwrap();

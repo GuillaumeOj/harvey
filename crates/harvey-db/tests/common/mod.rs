@@ -12,7 +12,8 @@ use harvey_db::migrate::{NoopHooks, run};
 use harvey_db::repos::client::ClientRow;
 use harvey_db::repos::company::CompanyRow;
 use harvey_db::repos::contact_point::{self as points, ContactPointRow, Owner};
-use harvey_db::repos::matter::MatterRow;
+use harvey_db::repos::matter::{self as matters, MatterRow};
+use harvey_db::repos::note::NoteRow;
 use harvey_db::repos::person::PersonRow;
 use harvey_db::repos::ref_value::{self as ref_values, RefValueRow};
 use harvey_db::time::{Clock, FakeClock, UtcInstant, fixtures};
@@ -422,5 +423,32 @@ pub fn matter(client_id: Id, status: Id, reference: &str) -> MatterRow {
         updated_at: at(T0),
         created_by: SEEDED_USER_ID,
         updated_by: SEEDED_USER_ID,
+    }
+}
+
+/// Inserts a [`matter`] of `client_id`, with an open status of its own.
+pub async fn add_matter(c: &mut SqliteConnection, client_id: Id, reference: &str) -> Id {
+    let status = add_value(c, "matter_status", Some("open"), 0).await;
+    let row = matter(client_id, status, reference);
+    matters::insert(c, &row).await.unwrap();
+    row.id
+}
+
+/// A note of type `type_id` that occurred at [`T0`], with no title, body or duration.
+pub fn note(type_id: Id, client_id: Option<Id>, matter_id: Option<Id>) -> NoteRow {
+    NoteRow {
+        id: Id::new(),
+        client_id,
+        matter_id,
+        type_id,
+        occurred_at: at(T0),
+        duration_s: None,
+        title: String::new(),
+        created_at: at(T0),
+        updated_at: at(T0),
+        created_by: SEEDED_USER_ID,
+        updated_by: SEEDED_USER_ID,
+        body_text: None,
+        body_json: None,
     }
 }

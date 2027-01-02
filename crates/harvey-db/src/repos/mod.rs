@@ -23,6 +23,7 @@ pub mod firm_profile;
 mod list_query;
 pub mod matter;
 pub mod matter_party;
+pub mod note;
 pub mod numbering;
 mod owner;
 pub mod person;
