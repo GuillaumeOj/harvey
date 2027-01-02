@@ -171,7 +171,8 @@ export class FakeContacts extends FakeBackend {
     if (["link_open", "app_quit_ready"].includes(cmd)) return null;
     if (cmd.startsWith("affiliation_")) return this.affiliation(cmd, args);
     const [entity, action] = cmd.split("_") as [Entity, string];
-    // Not a contact's command: what the app calls whatever the page, else `undefined`, which the console guard names.
+    // Not a contact's command: what the app calls whatever the page, else `undefined`, which the console guard names when
+    // a query reads it.
     if (entity !== "person" && entity !== "company") return defaultAnswer(cmd);
     const map = (entity === "person" ? this.persons : this.companies) as Map<string, Person>;
     if (action === "list") return this.list(entity, args.filter as Args);

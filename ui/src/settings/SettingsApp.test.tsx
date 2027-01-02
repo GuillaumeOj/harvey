@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/lib/ipc";
-import { DEFAULT_SETTINGS, defaultAnswer } from "@/test/defaults";
+import { DEFAULT_ANSWERS, DEFAULT_SETTINGS, defaultAnswer } from "@/test/defaults";
 import { mockNumberingBackend, refused } from "@/test/numbering";
 import { teardownTauriMocks } from "@/test/tauri";
 import { ENDED_BANNER_MS, RECHECK_MS } from "./maintenance";
@@ -19,10 +19,9 @@ let maintenance: boolean;
 
 const settingsIn = (stored: string) => ({ ...DEFAULT_SETTINGS, "ui.settings_section": stored });
 const about = (version = "0.1.0", schema_version = 7) => ({
+  ...DEFAULT_ANSWERS.settings_about(),
   version,
-  build_channel: "release",
   schema_version,
-  filevault: "active",
 });
 
 beforeEach(() => {

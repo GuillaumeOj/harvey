@@ -10,7 +10,7 @@ import { createQueryClient } from "@/lib/query/client";
 import { SettingsApp } from "@/settings/SettingsApp";
 import { renderSettings } from "@/settings/testing";
 import { makeStatus, settle } from "./backup";
-import { DEFAULT_SETTINGS } from "./defaults";
+import { DEFAULT_SETTINGS, defaultAnswer } from "./defaults";
 
 /** Not a key, and never the text of anything else on the page. */
 export const FAKE_KEY = "AGE-SECRET-KEY-1\nTEST TEST TEST TEST TEST\nTEST TEST TEST TEST TEST\nTEST TEST TEST TEST TE";
@@ -74,8 +74,16 @@ export function mockSettingsBackup(status: Partial<BackupStatus> = {}) {
             : { kind: "saved" };
         case "backup_recovery_key_import":
           return { active: true };
-        default:
+        case "backup_key_replace":
+        case "backup_recovery_key_confirm_saved":
+        case "backup_restore_pick_file":
+        case "backup_restore_commit":
+        case "backup_restore_cancel":
+        case "window_print":
+        case "settings_window_close":
           return null;
+        default:
+          return defaultAnswer(cmd);
       }
     },
     { shouldMockEvents: true },

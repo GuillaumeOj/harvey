@@ -1,11 +1,12 @@
-// What the app's pages call whatever they show, answered as a fresh install would. A test states only what it is about,
-// and leaves the rest to `defaultAnswer`. A command that is not here answers `undefined`: no catch-all, so that the
-// console guard still names the next missing one.
+// What the app's pages call whatever they show, answered as an app at rest would: default settings, no data, nothing to
+// remind of. A test states only what it is about, and leaves the rest to `defaultAnswer`. A command that is not here
+// answers `undefined`: no catch-all, so that the console guard still names the next missing one that a query reads.
 import { beforeEach } from "vitest";
 import type {
   AboutInfo,
   BackupFile,
   ClientPage_Serialize,
+  FocusFullscreenState,
   LoginItemStatus,
   MaintenanceState,
   RefValue_Serialize,
@@ -19,7 +20,7 @@ import { EMPTY_PROFILE } from "./firm";
 
 /** Every setting at its default value: a key that the answer lacks would leave its query without data. */
 export const DEFAULT_SETTINGS = {
-  "widget.reference_only": false,
+  "widget.reference_only": true,
   "ui.sidebar_collapsed": false,
   "ui.settings_section": "general",
   "ui.table_sorts": {},
@@ -74,7 +75,7 @@ export const DEFAULT_ANSWERS = {
   onboarding_state: () => makeState([info("welcome", "completed"), info("done", "completed")]),
   dashboard_get: () => payload(),
   client_list: (): ClientPage_Serialize => ({ rows: [], total: 0 }),
-  window_focus_fullscreen: () => ({ fullscreen: false, transition: false }),
+  window_focus_fullscreen: (): FocusFullscreenState => ({ fullscreen: false, transition: false }),
 };
 
 /** The default answer to `cmd`; `undefined` when there is none. */
