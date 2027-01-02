@@ -38,8 +38,8 @@ quoted="'${lfs//\'/$escaped}'"
 # for them beside an alternate object folder of git. The test is part of the config value, not a script of the
 # repository: git can run the filter before a checkout has written `scripts/`. git expands `%f` and `%%` in the value.
 read -r -d '' choose_storage <<'SH' || true
-c=$(git rev-parse --git-common-dir) i=$(git rev-parse --git-path index)
-if [ -e "$c/lfs" ] && [ ! -w "$c/lfs" ] && [ -e "$i" ] && [ ! -w "$i" ] && [ ! -w "${i%/*}" ]; then
+c=$(git rev-parse --git-common-dir)
+if [ -e "$c/lfs" ] && [ ! -w "$c/lfs" ] && i=$(git rev-parse --git-path index) && [ -e "$i" ] && [ ! -w "$i" ] && [ ! -w "${i%/*}" ]; then
 n=${GIT_CONFIG_COUNT:-0}
 export "GIT_CONFIG_KEY_$n=lfs.storage" "GIT_CONFIG_VALUE_$n=${TMPDIR:-/tmp/git-lfs-$(id -u)}/git-lfs-read-only" "GIT_CONFIG_COUNT=$((n + 1))"
 export "GIT_ALTERNATE_OBJECT_DIRECTORIES=$c/objects${GIT_ALTERNATE_OBJECT_DIRECTORIES:+:$GIT_ALTERNATE_OBJECT_DIRECTORIES}"

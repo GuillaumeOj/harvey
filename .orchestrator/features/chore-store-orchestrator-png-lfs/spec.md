@@ -41,6 +41,7 @@ image, so the repository stops growing with each design round.
   checkout does not have the script yet; the config it writes is shared with it). Without it, new checkouts show
   pointer text instead of images (agents cannot look at the designs), and new PNGs are committed raw, which CI
   refuses.
+- **Once more, after the read-only fallback is merged:** run `scripts/setup-lfs.sh` again, to replace the filter.
 - **Check the LFS allowance** of the GitHub account (Settings → Billing). This adds about 0.22 GB of storage at first;
   each new version of an image adds its full size, and downloads count as bandwidth.
 
@@ -61,9 +62,7 @@ Tested in a scratch repository with git 2.54 and `git-lfs` 3.8.1:
 
 Found after the conversion: a sandboxed agent can write neither `.git/lfs` nor the index, so `git status`, `git diff`
 and `bun run check` died when git had to read a PNG again. The filter now uses a storage under `$TMPDIR` in that case
-only; `scripts/setup-lfs.test.ts` simulates it with permission bits, not with the real sandbox. The user runs the script
-again once this is merged. There, git-lfs does not find the local images: a command that smudges (`git cat-file
---filters`) cannot restore one.
+only; `scripts/setup-lfs.test.ts` simulates it with permission bits, not with the real sandbox.
 
 Not tested:
 

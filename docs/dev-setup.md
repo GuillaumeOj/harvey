@@ -347,7 +347,8 @@ does not read. `--worktree` sets up the current worktree only.
 
 Where neither `.git/lfs` nor the index can be written (a sandboxed agent), the filter writes its files under `$TMPDIR`,
 and still reads the images that `.git/lfs` holds, so that `git status` and `git diff` still work. Nothing can be staged
-there. Run the script again in a clone that was set up before this.
+there. Run the script again in a clone that was set up without
+this fallback.
 
 The upload runs in the lefthook `pre-push` hook (step 5). The images are not uploaded, and are then missing on the
 server, when:
