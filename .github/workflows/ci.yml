@@ -101,7 +101,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
         with:
-          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+          bun-version: 1.5.0  # keep equal to `packageManager` in package.json
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -138,7 +138,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
         with:
-          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+          bun-version: 1.5.0  # keep equal to `packageManager` in package.json
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -178,7 +178,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
         with:
-          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+          bun-version: 1.5.0  # keep equal to `packageManager` in package.json
 
       # Offline, no dependency: no `bun install` needed.
       - run: bun scripts/deps-exact.ts
@@ -216,7 +216,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
         with:
-          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+          bun-version: 1.5.0  # keep equal to `packageManager` in package.json
 
       # Fails when brand/generated/ is stale. No dependency: no `bun install` needed.
       - run: bun brand/build-tokens.ts --check
@@ -232,7 +232,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
         with:
-          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+          bun-version: 1.5.0  # keep equal to `packageManager` in package.json
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -280,7 +280,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
         with:
-          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+          bun-version: 1.5.0  # keep equal to `packageManager` in package.json
 
       # The multi-process concurrency harness (#38, docs/testing-concurrency.md): real
       # writer processes on one SQLite file. Its own step in both test-rust jobs, outside
@@ -386,7 +386,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
         with:
-          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+          bun-version: 1.5.0  # keep equal to `packageManager` in package.json
 
       # As in test-rust-ubuntu.
       - name: concurrency harness
@@ -440,7 +440,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
         with:
-          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+          bun-version: 1.5.0  # keep equal to `packageManager` in package.json
 
       - name: Install Rust toolchain
         run: rustup toolchain install
@@ -483,7 +483,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
         with:
-          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+          bun-version: 1.5.0  # keep equal to `packageManager` in package.json
 
       # Installs the toolchain, components and targets from rust-toolchain.toml
       # (since rustup 1.28, `rustup show` no longer installs anything).
