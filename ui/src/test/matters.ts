@@ -18,7 +18,7 @@ import { type Args, FakeBackend } from "./fakeBackend";
 
 const STAMP = "2026-12-30T10:00:00.000Z";
 
-const refTag = (id: string, semantic: RefTag_Serialize["semantic"]): RefTag_Serialize => ({
+export const refTag = (id: string, semantic: RefTag_Serialize["semantic"]): RefTag_Serialize => ({
   id,
   label: id,
   color: "indigo",

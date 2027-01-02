@@ -16,6 +16,7 @@ import { FOCUS_RING } from "@/lib/controlClasses";
 import { formatAppError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { DESTRUCTIVE_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON, WRAPPING_BUTTON } from "./buttons";
+import { FormBanner } from "./FormBanner";
 
 /** Trimmed, spaces collapsed, accents and case ignored: « societe  durand » confirms « Société Durand » (kit-ux.md §4.3). */
 export function normalizeConfirmText(text: string): string {
@@ -28,6 +29,11 @@ export interface ConfirmDialogProps {
   title: string;
   /** What is lost and that it cannot be undone. */
   consequences: ReactNode;
+  /**
+   * A choice between the text and the buttons; `busy` while `onConfirm` is pending, when it must not change. A refusal
+   * then shows as a banner under it.
+   */
+  extra?: (busy: boolean) => ReactNode;
   /** Default « Annuler ». */
   cancelLabel?: string;
   /** `neutral` for a confirmation that destroys nothing (« Abandonner la saisie ? »). Default `destructive`. */
@@ -55,6 +61,7 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   consequences,
+  extra,
   confirmLabel,
   confirmDisabled = false,
   confirmText,
@@ -160,7 +167,7 @@ export function ConfirmDialog({
           <AlertDialogDescription asChild>
             <div className="flex flex-col gap-4">
               {consequences}
-              {error && (
+              {error && !extra && (
                 <p ref={showError} role="alert" className="flex items-start gap-2 corps text-destructive">
                   <CircleAlert className="mt-0.5 size-[1rem] shrink-0" aria-hidden="true" />
                   {error}
@@ -168,6 +175,12 @@ export function ConfirmDialog({
               )}
             </div>
           </AlertDialogDescription>
+          {extra?.(busy)}
+          {error && extra && (
+            <div ref={showError}>
+              <FormBanner message={error} />
+            </div>
+          )}
         </div>
         {typedRequired && (
           <div className="flex flex-col gap-1">

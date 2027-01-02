@@ -7,12 +7,25 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
  * The trigger is always wrapped the same way, so a reason that comes or goes (★ made default, a switch that becomes the
  * last active one) never remounts the control and the keyboard focus stays on it.
  */
-export function Tip({ text, children }: { text: string | null | undefined; children: ReactElement }) {
+export function Tip({
+  text,
+  side,
+  children,
+}: {
+  text: string | null | undefined;
+  /** Default: above. */
+  side?: "bottom" | undefined;
+  children: ReactElement;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <Tooltip open={Boolean(text) && open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      {text && <TooltipContent className="corps max-w-[15.5rem] py-1">{text}</TooltipContent>}
+      {text && (
+        <TooltipContent side={side} className="corps max-w-[15.5rem] py-1">
+          {text}
+        </TooltipContent>
+      )}
     </Tooltip>
   );
 }

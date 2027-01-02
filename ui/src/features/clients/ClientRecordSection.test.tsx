@@ -41,7 +41,7 @@ const changed = (entity: "client" | "person" | "company" | "ref_value") =>
 
 describe.each([
   ["a person", "/personnes/p1", "p1", "Hélène Aubry", "Rôles dans les dossiers", "person"],
-  ["a company", "/societes/c1", "c1", "Atelier Aubry", "Notes", "company"],
+  ["a company", "/societes/c1", "c1", "Atelier Aubry", "Rôles dans les dossiers", "company"],
 ] as const)("the page of %s", (_, path, id, name, after, entity) => {
   const set = (client: ClientLink_Serialize | null) => app.contacts.change(id, { client });
 

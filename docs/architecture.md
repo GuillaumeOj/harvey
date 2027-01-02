@@ -482,7 +482,11 @@ court, chamber, case number, other references and notes. The service part is in 
 A matter's page (`ui/src/features/matters/detail/`) imports none of its tabs. A feature registers, when it is imported,
 with `registry.tsx`: `registerMatterTab` (address, label, order, component, its own `⌘N`), `registerMatterHeaderSlot`
 (`timer`, `pin`) and `registerMatterAction` (an entry of the « … » menu). Their doc comments are the contract. Only what
-is registered shows.
+is registered shows. A client's page fills its « Dossiers » tab the same way, with `registerClientTab`.
+
+The « Archiver » of a client or a prospect, that of a refused deletion included, goes through `useClientArchive`
+(`ui/src/features/clients/dialogs/`): it counts the open matters first, and « Annuler » restores the ids that
+`client_archive` returned.
 
 ## IPC (`harvey-app`)
 

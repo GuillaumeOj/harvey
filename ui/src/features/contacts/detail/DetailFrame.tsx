@@ -17,6 +17,8 @@ interface DetailFrameProps<R extends { archived_at: string | null }> {
   id: string;
   query: UseQueryResult<R, IpcError>;
   nameOf: (record: R) => string;
+  /** `⌘N`; without it, the quick-create modal of the kind. */
+  onNew?: (() => void) | undefined;
   /** The parts of the line under the name; the absent ones are left out. */
   subtitleOf?: (record: R) => (string | null | undefined)[];
   /** What the header has under the name, in place of a plain line. */
@@ -43,6 +45,7 @@ export function DetailFrame<R extends { archived_at: string | null }>({
   id,
   query,
   nameOf,
+  onNew,
   subtitleOf,
   headerOf,
   actions,
@@ -55,6 +58,7 @@ export function DetailFrame<R extends { archived_at: string | null }>({
       kind={kind}
       id={id}
       query={query}
+      {...(onNew && { onNew })}
       header={({ record, loading, archived, heading, placeholder }) => {
         const subtitle = record && subtitleOf ? subtitleOf(record).filter(Boolean).join(" · ") : "";
         return (

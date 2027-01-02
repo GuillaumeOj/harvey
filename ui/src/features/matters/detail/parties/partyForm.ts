@@ -106,9 +106,9 @@ export function ownerOf(values: PartyValues, contact: ContactChoice | null): Sen
   return values.kind === "person" ? { person_id: id } : { company_id: id };
 }
 
-/** What `matter_party_add` gets: the empty texts left out. */
 const textsOf = (values: PartyValues) => Object.fromEntries(TEXTS.map((name) => [name, values[name].trim()]));
 
+/** What `matter_party_add` gets: the empty texts left out. */
 export function partyInput(values: PartyValues, owner: SentOwner): MatterPartyCreate_Deserialize {
   return {
     ...owner,

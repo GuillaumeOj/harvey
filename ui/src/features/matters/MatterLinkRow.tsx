@@ -1,0 +1,85 @@
+/** One matter in a list of another record's page: its reference and title, then what the list adds (matters-ux.md §10, §11). */
+import { Link } from "@tanstack/react-router";
+import { type ReactNode, useState } from "react";
+import { Tip } from "@/components/ui-kit/Tip";
+import { FOCUS_RING } from "@/lib/controlClasses";
+import { cn } from "@/lib/utils";
+import { ArchivedPill } from "../contacts/detail/pills";
+
+/** The card's lines: a container, which the rows follow. */
+export function MatterLinks({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <ul aria-label={label} className="@container flex flex-col">
+      {children}
+    </ul>
+  );
+}
+
+interface MatterLinkRowProps {
+  matterId: string;
+  reference: string;
+  title: string;
+  archived: boolean;
+  /** What the link is called: the row says it all in one go. */
+  label: string;
+  /** The title takes two lines before it is cut, else one. */
+  wrap?: boolean;
+  /** At the end of the row; under the title when the card is narrow. */
+  children: ReactNode;
+}
+
+export function MatterLinkRow({
+  matterId,
+  reference,
+  title,
+  archived,
+  label,
+  wrap = false,
+  children,
+}: MatterLinkRowProps) {
+  /** The whole title is in a tooltip only when it is cut. */
+  const [cut, setCut] = useState(false);
+  const measure = (row: HTMLElement) => {
+    const text = row.querySelector<HTMLElement>("[data-title]");
+    if (text) setCut(text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight);
+  };
+  return (
+    <li className="mx-4 border-border not-first:border-t">
+      <Tip text={cut ? title : null}>
+        <Link
+          to="/dossiers/$id"
+          params={{ id: matterId }}
+          aria-label={label}
+          onPointerEnter={(event) => measure(event.currentTarget)}
+          onFocus={(event) => measure(event.currentTarget)}
+          className={cn(
+            "-mx-2 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-(--rayon-petit) px-2 py-2 hover:bg-surface-separateur",
+            FOCUS_RING,
+          )}
+        >
+          <span className="mono w-32 shrink-0 text-muted-foreground">{reference}</span>
+          <span className="flex min-w-0 flex-1 basis-40 items-center gap-2">
+            <span
+              data-title
+              className={cn(
+                "corps-fort min-w-0",
+                wrap ? "line-clamp-2 wrap-anywhere" : "truncate",
+                archived ? "text-muted-foreground" : "text-foreground",
+              )}
+            >
+              {title}
+            </span>
+            {archived && (
+              <span className="shrink-0">
+                <ArchivedPill feminine={false} />
+              </span>
+            )}
+          </span>
+          <span className="flex max-w-full items-center gap-3 @max-[36rem]:basis-full @max-[36rem]:pl-35">
+            {children}
+          </span>
+        </Link>
+      </Tip>
+    </li>
+  );
+}

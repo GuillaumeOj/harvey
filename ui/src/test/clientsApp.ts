@@ -57,6 +57,7 @@ export class FakeApp {
   /** The fake that answers `cmd`. */
   protected route(cmd: string, args: never): unknown {
     if (cmd === "dashboard_get") return this.dashboard();
+    if (cmd === "matter_list") return { rows: [], total: 0 };
     return (/^(client|prospect)_/.test(cmd) ? this.clients : this.contacts).handle(cmd, args);
   }
 }
