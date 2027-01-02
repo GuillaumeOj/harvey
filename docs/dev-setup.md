@@ -362,7 +362,8 @@ and `git worktree add` report a failure.
 #### A branch with raw PNGs
 
 A branch that added PNGs before they went to LFS, or from a clone without the filter, holds the images themselves, and
-CI refuses it. After the setup above, bring `main` in, then:
+CI refuses it. Bring `main` in first (an older branch has neither the script nor the hook), do the setup above if this
+clone has not had it, then:
 
 ```sh
 git add --renormalize .orchestrator

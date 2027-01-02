@@ -16,6 +16,12 @@ case "$#:${1:-}" in
     ;;
 esac
 
+# Without this extension, git can write `--worktree` to the config that all worktrees share.
+if [[ "$scope" == --worktree && "$(git config --type=bool extensions.worktreeConfig)" != true ]]; then
+  echo "setup-lfs: --worktree needs \`git config extensions.worktreeConfig true\` first" >&2
+  exit 1
+fi
+
 if ! lfs="$(command -v git-lfs)"; then
   echo "setup-lfs: git-lfs not found; run \`brew install git-lfs\`, then this script again (see docs/dev-setup.md)" >&2
   exit 1
