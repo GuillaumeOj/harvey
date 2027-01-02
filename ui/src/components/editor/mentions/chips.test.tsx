@@ -1,16 +1,13 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeMentionProvider } from "./provider";
-import { dateItem, docOf, ID_A, ID_B, mentionItem, setup, text } from "./test-utils";
+import { dateItem, docOf, ID_A, ID_B, mentionItem, pause, setup, text } from "./test-utils";
 
 const openLink = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/open-link", () => ({ openLink }));
 
 beforeEach(() => openLink.mockClear());
 afterEach(() => vi.restoreAllMocks());
-
-/** Leaves time for what must not happen; what lands meanwhile (a resolution) is rendered. */
-const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
 const chip = (container: HTMLElement, kind = "mention") =>
   container.querySelector<HTMLElement>(`[data-chip="${kind}"]`);

@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MentionCandidate } from "./provider";
 import { createFakeMentionProvider } from "./provider";
-import { docOf, ID_A, ID_B, ID_C, setup, text, typeText } from "./test-utils";
+import { docOf, ID_A, ID_B, ID_C, pause, setup, text, typeText } from "./test-utils";
 
 const person = (id: string, label: string, subtitle?: string, archived = false): MentionCandidate => ({
   entity: "person",
@@ -60,7 +60,7 @@ describe("opening", () => {
     expect(screen.getByText("Tapez un nom, une société ou un dossier…")).toBeDefined();
     expect(screen.getByRole("switch", { hidden: true }).getAttribute("aria-label")).toBe("Inclure les archivés");
     expect(active()?.textContent).toContain("Aujourd'hui");
-    await act(() => new Promise((r) => setTimeout(r, 200)));
+    await pause(200);
     expect(search).not.toHaveBeenCalled();
   });
 

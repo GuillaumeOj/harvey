@@ -66,11 +66,7 @@ describe("HarveyFormattingToolbar", () => {
 
   it("⌥F10 focus helper finds the open toolbar and reports it", () => {
     const { container } = setup();
-    let found = false;
-    act(() => {
-      found = focusToolbar(container);
-    });
-    expect(found).toBe(true);
+    act(() => expect(focusToolbar(container)).toBe(true));
     expect(document.activeElement?.closest("[role=toolbar]")).not.toBeNull();
   });
 

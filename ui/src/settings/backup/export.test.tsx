@@ -87,12 +87,12 @@ describe("the export block at rest", () => {
   it("has no axe violation, at rest, when done and with the dialog", async () => {
     const { user, button, baseElement } = await open();
     // In `act`: the window reads everything once more, 100 ms after its listeners are live, maybe during the run.
-    const violations = () =>
-      act(async () =>
-        (
-          await axe.run(baseElement, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } })
-        ).violations.map((v) => v.id),
-      );
+    const violations = async () =>
+      (
+        await act(() =>
+          axe.run(baseElement, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } }),
+        )
+      ).violations.map((v) => v.id);
     expect(await violations()).toEqual([]);
     await user.click(button);
     await screen.findByText("Export terminé");

@@ -42,6 +42,9 @@ export function typeText(box: HTMLElement, value: string): void {
   }
 }
 
+/** Leaves time for what must not happen; what lands meanwhile (a resolution) is rendered. */
+export const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+
 export function setup(props: Partial<RichTextEditorProps> & { provider: MentionProvider; client?: QueryClient }) {
   const { provider, client = new QueryClient(), ...rest } = props;
   const onChange = vi.fn();
