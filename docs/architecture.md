@@ -446,7 +446,8 @@ hard delete, so a client with a matter cannot be hard-deleted (`linked_data::LIN
   runs. It can still be edited, and restored while its client is archived. One function restores it too, for
   `matter_restore` and the client restore; a restore calls no hook.
 - **Hooks**: `MATTER_ARCHIVED_HOOKS` is a const registry that `MatterService` and `ContactService` both read, so no
-  process forgets one. It is empty: to unpin (#74) or stop a timer (#84), implement `MatterArchivedHook` and append it.
+  process forgets one. Its first entry unpins the matter and takes it out of the recent ones (#74). To stop a timer
+  (#84), implement `MatterArchivedHook` and append it.
   A hook runs in the archiving transaction, so its error rolls everything back, and it may run again on a retry:
   database work only. Tests inject theirs with `with_archive_hooks` on both services.
 - **Duplication hooks**: `MATTER_DUPLICATED_HOOKS` is a const registry, empty until the fee agreement is copied (#91):
@@ -489,6 +490,27 @@ court, chamber, case number, other references and notes. The service part is in 
 - **Delete and history.** `party_remove` is a hard delete, app-only, and its `change_log` keeps what the party was. The
   hard delete of a person or a company is refused while they are a party. Afterwards, `redact_matter_parties` nulls the
   diffs of every party they ever were, one that has another owner today included.
+
+#### Pinned and recent matters (#74)
+
+The matters offered first, by the dashboard now, and later by the timer (#84, #85), the menu bar (#86) and the widget
+(#87, #88). The service part is in `matters/quick.rs`, the tables in [schema.md](schema.md#pinned_matter-recent_matter).
+
+- **Pins**: `pin` adds a matter last, `unpin` closes the gap, `reorder_pins` takes every pinned id exactly once (no
+  command yet). An archived matter is refused (`matter.archived`). `Matter.pinned` says whether a matter is pinned.
+- **Recents**: `touch_recent` keeps the latest of the stored and the given instant, then the 20 latest matters. It also
+  works on an open `WriteTx`, for the transaction that starts a timer (#84). `get(id, record_recent)` records an opening
+  after the read, in its own write: a failure, or a database still busy after 1 s, is logged by its kind, and the
+  matter is returned.
+- **List**: `quick_matters(limit, privacy)` is one query: the pins, then the recent matters that are not pinned, the latest
+  used first. Closed matters stay. With `DisplayPrivacy::ReferenceOnly`, the title and the client are `None`. The widget
+  and the menu bar take their privacy from the setting `display.reference_only`, on by default; the dashboard card, in
+  the main window, always shows both.
+- **Archive**: the hook removes both rows in the archiving transaction. A restore brings back neither.
+- **History and events**: `change_log` has the entities `pinned_matter` and `recent_matter` (action `touch` for an opening),
+  with the id of the matter. No such write moves the matter's `updated_at` or emits `entity_changed` for `matter`. A call
+  that would change nothing writes nothing. The rows of `recent_matter` do not count as a change for the backups
+  (`repos::change_log::last_id_to_back_up`).
 
 ## Pages other features add to (`ui/`)
 

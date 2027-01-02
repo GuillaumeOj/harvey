@@ -60,7 +60,7 @@ export const API: { [E in RecordEntity]: Api<E> } = {
   },
   matter: {
     create: (input) => unwrapRecord(commands.matterCreate(input)),
-    get: (id) => unwrapRecord(commands.matterGet(id)),
+    get: (id) => unwrapRecord(commands.matterGet(id, { record_recent: false })),
     update: (id, patch, expected) => unwrapRecord(commands.matterUpdate(id, patch, expected)),
     archive: (id) => unwrapRecord(commands.matterArchive(id)),
     restore: (id) => unwrapRecord(commands.matterRestore(id)),

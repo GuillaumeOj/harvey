@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-matter-unpin"
+description = "Enables the matter_unpin command without any pre-configured scope."
+commands.allow = ["matter_unpin"]
+
+[[permission]]
+identifier = "deny-matter-unpin"
+description = "Denies the matter_unpin command without any pre-configured scope."
+commands.deny = ["matter_unpin"]

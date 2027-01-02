@@ -16,6 +16,7 @@ pub mod harvey_url;
 mod identifiers;
 pub mod linked_data;
 pub mod links;
+mod order;
 pub mod privacy;
 pub mod repo;
 pub mod telemetry;

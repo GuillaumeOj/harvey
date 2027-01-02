@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::matters::QuickMatter;
 use crate::reference::RefTag;
 use crate::{LocalDate, UtcInstant};
 
@@ -28,6 +29,8 @@ pub struct DashboardCards {
     pub backup: Option<BackupSection>,
     /// Live prospects per `open` status; an empty list when there is none.
     pub prospects_by_status: Option<ProspectsByStatus>,
+    /// The pinned and the recent matters (#74); an empty list when there is none.
+    pub recent_matters: Option<RecentMatters>,
 }
 
 /// The « Sauvegarde » chip. Built without looking at the folder, which may take seconds: a folder that does not answer is
@@ -79,6 +82,13 @@ pub struct ProspectStatusCount {
     pub count: u32,
 }
 
+/// The pinned matters, then the recent ones, with their titles and clients: the card is in the main window.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct RecentMatters {
+    /// At most 8. Pins come first and count, so from 8 pins on no recent matter is left.
+    pub matters: Vec<QuickMatter>,
+}
+
 /// Names a section, for [`Dashboard::failed`] and logs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -89,6 +99,8 @@ pub enum DashboardSection {
     Backup,
     /// [`DashboardCards::prospects_by_status`].
     ProspectsByStatus,
+    /// [`DashboardCards::recent_matters`].
+    RecentMatters,
 }
 
 impl DashboardSection {
@@ -99,6 +111,7 @@ impl DashboardSection {
             Self::Welcome => "welcome",
             Self::Backup => "backup",
             Self::ProspectsByStatus => "prospects_by_status",
+            Self::RecentMatters => "recent_matters",
         }
     }
 }

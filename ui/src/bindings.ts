@@ -221,8 +221,8 @@ export const commands = {
 	prospectConvert: (id: string, prospectStatusId: string | null, expectedUpdatedAt: string | null, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("prospect_convert", { id, prospectStatusId, expectedUpdatedAt }, options)),
 	/**  One page of matters matching `filter`, and how many match. */
 	matterList: (filter: MatterListFilter_Deserialize, options?: InvokeOptions) => typedError<MatterPage_Serialize, AppError>(__TAURI_INVOKE("matter_list", { filter }, options)),
-	/**  The matter `id`, archived or not. */
-	matterGet: (id: string, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_get", { id }, options)),
+	/**  The matter `id`, archived or not. A recording that fails does not fail the read. */
+	matterGet: (id: string, options: MatterGetOptions, _options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_get", { id, options }, _options)),
 	/**  Adds a matter, with the next reference unless one is given. */
 	matterCreate: (input: MatterCreate_Deserialize, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_create", { input }, options)),
 	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the matter. */
@@ -233,6 +233,10 @@ export const commands = {
 	matterRestore: (id: string, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_restore", { id }, options)),
 	/**  A new matter with the set-up of the matter `id`, and its parties if asked. */
 	matterDuplicate: (id: string, input: MatterDuplicate_Deserialize, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_duplicate", { id, input }, options)),
+	/**  Pins the matter `id`, after the other pins. One already pinned is returned as it is. */
+	matterPin: (id: string, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_pin", { id }, options)),
+	/**  Unpins the matter `id`. One that is not pinned is returned as it is. */
+	matterUnpin: (id: string, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_unpin", { id }, options)),
 	/**  The reference a matter created now for this client and this practice area would get, or what it lacks. It only reads. */
 	matterReferencePreview: (clientId: string | null, practiceAreaId: string | null, options?: InvokeOptions) => typedError<NumberingPreview_Serialize, AppError>(__TAURI_INVOKE("matter_reference_preview", { clientId, practiceAreaId }, options)),
 	/**  The parties of the matter `matter_id`, archived or not, by position. */
@@ -1534,6 +1538,8 @@ export type DashboardCards_Deserialize = {
 	backup?: BackupSection_Deserialize | null,
 	/**  Live prospects per `open` status; an empty list when there is none. */
 	prospects_by_status?: ProspectsByStatus_Deserialize | null,
+	/**  The pinned and the recent matters (#74); an empty list when there is none. */
+	recent_matters?: RecentMatters_Deserialize | null,
 };
 
 /**
@@ -1548,6 +1554,8 @@ export type DashboardCards_Serialize = {
 	backup: BackupSection_Serialize | null,
 	/**  Live prospects per `open` status; an empty list when there is none. */
 	prospects_by_status: ProspectsByStatus_Serialize | null,
+	/**  The pinned and the recent matters (#74); an empty list when there is none. */
+	recent_matters: RecentMatters_Serialize | null,
 };
 
 /**  Names a section, for [`Dashboard::failed`] and logs. */
@@ -1557,7 +1565,9 @@ export type DashboardSection =
 /**  [`DashboardCards::backup`]. */
 "backup" | 
 /**  [`DashboardCards::prospects_by_status`]. */
-"prospects_by_status";
+"prospects_by_status" | 
+/**  [`DashboardCards::recent_matters`]. */
+"recent_matters";
 
 /**  What `dashboard_get` returns. */
 export type Dashboard_Deserialize = {
@@ -1950,6 +1960,12 @@ export type MatterDuplicate_Serialize = {
 	copy_fee_agreement: boolean,
 };
 
+/**  How `matter_get` reads. */
+export type MatterGetOptions = {
+	/**  The user opened the matter: it becomes the latest of the recent ones. False for every other read. */
+	record_recent: boolean,
+};
+
 /**  The client of a [`MatterRow`]. `Debug` shows the id only. */
 export type MatterListClient = {
 	/**  The id of the client record. */
@@ -2288,6 +2304,8 @@ export type Matter_Deserialize = {
 	summary?: RichTextDocument | null,
 	/**  Read only until #114. */
 	mcp_excluded: boolean,
+	/**  Pinned (#74). Always false for an archived matter. */
+	pinned: boolean,
 	archived_at?: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -2309,6 +2327,8 @@ export type Matter_Serialize = {
 	summary: RichTextDocument | null,
 	/**  Read only until #114. */
 	mcp_excluded: boolean,
+	/**  Pinned (#74). Always false for an archived matter. */
+	pinned: boolean,
 	archived_at: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -2999,6 +3019,41 @@ export type ProspectsView =
 /**  A kanban, one column per status. */
 "board";
 
+/**  A pinned or a recent matter. `Debug` shows the id only. */
+export type QuickMatter = QuickMatter_Serialize | QuickMatter_Deserialize;
+
+/**  A pinned or a recent matter. `Debug` shows the id only. */
+export type QuickMatter_Deserialize = {
+	/**  The id of the matter. */
+	matter_id: string,
+	/**  Its reference. */
+	reference: string,
+	/**  `None` with [`DisplayPrivacy::ReferenceOnly`] only. */
+	title?: string | null,
+	/**  « Prénom Nom », or the company name. `None` with [`DisplayPrivacy::ReferenceOnly`] only. */
+	client_name?: string | null,
+	/**  Pinned, whether it is recent too or not. */
+	pinned: boolean,
+	/**  `None` for a pinned matter that was never opened, or that is no longer among the recent ones. */
+	last_used_at?: string | null,
+};
+
+/**  A pinned or a recent matter. `Debug` shows the id only. */
+export type QuickMatter_Serialize = {
+	/**  The id of the matter. */
+	matter_id: string,
+	/**  Its reference. */
+	reference: string,
+	/**  `None` with [`DisplayPrivacy::ReferenceOnly`] only. */
+	title: string | null,
+	/**  « Prénom Nom », or the company name. `None` with [`DisplayPrivacy::ReferenceOnly`] only. */
+	client_name: string | null,
+	/**  Pinned, whether it is recent too or not. */
+	pinned: boolean,
+	/**  `None` for a pinned matter that was never opened, or that is no longer among the recent ones. */
+	last_used_at: string | null,
+};
+
 /**  Every window must flush its editors, then answer `app_quit_ready({ token })`. */
 export type QuitRequested = {
 	token: number,
@@ -3006,6 +3061,21 @@ export type QuitRequested = {
 
 /**  What to do with the local document after a stale save. Same shape as [`Rebase`], documents as JSON. */
 export type RebaseOutcome = { kind: "same" } | { kind: "rebased"; document: RichTextDocument; appended: number } | { kind: "reload" };
+
+/**  The pinned matters, then the recent ones, with their titles and clients: the card is in the main window. */
+export type RecentMatters = RecentMatters_Serialize | RecentMatters_Deserialize;
+
+/**  The pinned matters, then the recent ones, with their titles and clients: the card is in the main window. */
+export type RecentMatters_Deserialize = {
+	/**  At most 8. Pins come first and count, so from 8 pins on no recent matter is left. */
+	matters: QuickMatter_Deserialize[],
+};
+
+/**  The pinned matters, then the recent ones, with their titles and clients: the card is in the main window. */
+export type RecentMatters_Serialize = {
+	/**  At most 8. Pins come first and count, so from 8 pins on no recent matter is left. */
+	matters: QuickMatter_Serialize[],
+};
 
 /**  The rows of one table. */
 export type RecordCount = {
@@ -3472,8 +3542,11 @@ export type SettingsValues = SettingsValues_Serialize | SettingsValues_Deseriali
 
 /**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
 export type SettingsValues_Deserialize = {
-	/**  The widget shows only matter references, never client names (FR-84). Behaviour lands with #86. */
-	"widget.reference_only"?: boolean | null,
+	/**
+	 *  The widget and the menu bar show the reference of a matter, never its title or its client (FR-84). Their
+	 *  readers land with #86 and #87.
+	 */
+	"display.reference_only"?: boolean | null,
 	/**  The main window's sidebar is collapsed (device-local, FR-142). */
 	"ui.sidebar_collapsed"?: boolean | null,
 	/**  The last section shown in the settings window (device-local). */
@@ -3499,8 +3572,11 @@ export type SettingsValues_Deserialize = {
 
 /**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
 export type SettingsValues_Serialize = {
-	/**  The widget shows only matter references, never client names (FR-84). Behaviour lands with #86. */
-	"widget.reference_only"?: boolean,
+	/**
+	 *  The widget and the menu bar show the reference of a matter, never its title or its client (FR-84). Their
+	 *  readers land with #86 and #87.
+	 */
+	"display.reference_only"?: boolean,
 	/**  The main window's sidebar is collapsed (device-local, FR-142). */
 	"ui.sidebar_collapsed"?: boolean,
 	/**  The last section shown in the settings window (device-local). */

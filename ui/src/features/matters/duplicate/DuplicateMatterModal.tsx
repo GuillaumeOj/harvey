@@ -120,7 +120,8 @@ export function DuplicateMatterModal({ matter, onClose }: { matter: Matter; onCl
           throw failed;
         },
       );
-    if (await missing(unwrap(commands.matterGet(matter.id)))) return new BannerError(t("matters.gone.text"));
+    if (await missing(unwrap(commands.matterGet(matter.id, { record_recent: false }))))
+      return new BannerError(t("matters.gone.text"));
     if (await missing(unwrap(commands.clientGet(client)))) return gone("client_id");
     if (area && (await isValueGone("practice_area", area))) {
       void queryClient.invalidateQueries({ queryKey: refValueKeys.all });

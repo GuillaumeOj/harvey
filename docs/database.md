@@ -230,6 +230,9 @@ The files of `<data dir>/snapshots/`, 0600 and encrypted. They do not depend on 
 | `pre-migration-v<from>-to-v<to>-…` | before each migration | never |
 | `pre-restore-…` | before each [restore](#restore) | never |
 
+Data changed when the last `change_log` id did, the rows of `recent_matter` left out: opening a matter makes no copy and no
+backup. `harvey_db::repos::change_log::last_id_to_back_up` is the one definition, for both.
+
 Any of them can be restored through the file panel: see [Going back by hand](#going-back-by-hand). An older schema is
 migrated in the private copy, as for any backup.
 
@@ -473,7 +476,7 @@ Marks are raised from the live counters when a restore commits, not at each allo
 
 Every setting is declared once in `crates/harvey-core/src/settings/registry.rs`, with the `settings!` macro: a key
 (`domain.name` or `domain.group.name`, each part `[a-z][a-z0-9_]*`), a Rust type, a default, a scope, an exposure and an optional
-validator. The macro generates a typed handle per key (`WIDGET_REFERENCE_ONLY: Setting<bool>`), the type-erased
+validator. The macro generates a typed handle per key (`DISPLAY_REFERENCE_ONLY: Setting<bool>`), the type-erased
 `REGISTRY` and `SettingsValues`: one optional field per `Ui` key, serde-renamed to the dotted key, exported to
 TypeScript. Features add their keys to that table.
 

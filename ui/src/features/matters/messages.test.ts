@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { catalogs } from "@/i18n";
 import { formatAppError, keyMessage } from "@/lib/errors";
 
-/** Every error key of the contracts of #70 and #71; the `rich_text.*` ones are tested with the contacts. */
+/** Every error key of the contracts of #70, #71 and #74; the `rich_text.*` ones are tested with the contacts. */
 const VALIDATION = [
+  // #74
+  "matter.archived",
   "matter.client_archived",
   "matter.client_immutable",
   "matter.title_required",

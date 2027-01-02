@@ -1,11 +1,12 @@
 /** One matter in a list of another record's page: its reference and title, then what the list adds (matters-ux.md §10, §11). */
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import type { RefTag_Serialize } from "@/bindings";
 import { StatusBadge } from "@/components/ui-kit";
 import { Tip } from "@/components/ui-kit/Tip";
 import { t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
+import { useCutTexts } from "@/lib/useCutTexts";
 import { cn } from "@/lib/utils";
 import { ArchivedPill } from "../contacts/detail/pills";
 
@@ -44,11 +45,7 @@ export function MatterLinkRow({
   children,
 }: MatterLinkRowProps) {
   /** The whole title is in a tooltip only when it is cut. */
-  const [cut, setCut] = useState(false);
-  const measure = (row: HTMLElement) => {
-    const text = row.querySelector<HTMLElement>("[data-title]");
-    if (text) setCut(text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight);
-  };
+  const [cut, measureCut] = useCutTexts();
   /** The row says it all in one go. */
   const name = [
     reference,
@@ -62,13 +59,12 @@ export function MatterLinkRow({
     .join(", ");
   return (
     <li className="mx-4 border-border not-first:border-t">
-      <Tip text={cut ? title : null}>
+      <Tip text={cut.includes("title") ? title : null}>
         <Link
           to="/dossiers/$id"
           params={{ id: matterId }}
           aria-label={name}
-          onPointerEnter={(event) => measure(event.currentTarget)}
-          onFocus={(event) => measure(event.currentTarget)}
+          {...measureCut}
           className={cn(
             "-mx-2 flex min-h-11 items-center gap-3 rounded-(--rayon-petit) px-2 py-2 hover:bg-surface-separateur",
             FOCUS_RING,
@@ -79,7 +75,7 @@ export function MatterLinkRow({
           <span className="flex min-w-0 flex-1 items-center gap-3 @max-[36rem]:flex-col @max-[36rem]:items-stretch @max-[36rem]:gap-1">
             <span className="flex min-w-0 flex-1 items-center gap-2">
               <span
-                data-title
+                data-cut="title"
                 className={cn(
                   "corps-fort min-w-0",
                   wrap ? "line-clamp-2 wrap-anywhere" : "truncate",

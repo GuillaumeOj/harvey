@@ -239,7 +239,7 @@ length-prefixed format was not needed.
       "pattern": "^[0-9a-f]{64}$"
     },
     "last_change_log_id": {
-      "description": "Optional. Highest change_log id in the snapshot; absent when there is no change log or it is empty.",
+      "description": "Optional. Highest change_log id in the snapshot, the rows of recent_matter left out (#74); absent when there is none.",
       "type": "integer",
       "minimum": 0
     },

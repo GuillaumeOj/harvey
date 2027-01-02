@@ -2,13 +2,16 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { MatterCreate_Deserialize, MatterDuplicate_Deserialize, MatterPatch_Deserialize } from "@/bindings";
+import { unwrapRecord } from "@/lib/databaseReplaced";
 import { commands, unwrap } from "@/lib/ipc";
 import { isNotFound } from "../contacts/errors";
 import { detailKey, type RecordRef } from "../contacts/keys";
 import {
+  inRecordScope,
   inScope,
   recordMissing,
   referenceMissing,
+  store,
   updateRecord,
   useCreateRecord,
   useRecordWrites,
@@ -31,6 +34,13 @@ export function useDuplicateMatter(sourceId: string) {
     [client, sourceId],
   );
 }
+
+/** Pins or unpins, after the writes of the matter already asked for. */
+export const setMatterPinned = (client: QueryClient, id: string, pinned: boolean): Promise<void> =>
+  inRecordScope(client, matterRef(id), async () => {
+    const record = await unwrapRecord(pinned ? commands.matterPin(id) : commands.matterUnpin(id));
+    await store(client, matterRef(id), record);
+  });
 
 /** Update (of a dialog, sent once), archive and restore of one matter, for its page. */
 export function useMatterWrites(id: string) {

@@ -1,7 +1,5 @@
 //! `ReferenceService`: the rules of reference lists (spec #39 › Rules and error keys).
 
-use std::collections::HashSet;
-
 use harvey_db::repos::ref_value as repo;
 use harvey_db::repos::ref_value::RefValueRow;
 use harvey_db::repos::references::{is_referenced, referenced_ids};
@@ -15,6 +13,7 @@ use super::{
     ENTITY, NOT_FOUND, REF_USAGES, RefColor, RefCreate, RefList, RefPatch, RefSemantic, RefUsage,
     RefValue,
 };
+use crate::order::in_order;
 use crate::repo::WriteTx;
 use crate::{Change, CoreError, Ctx, Id};
 
@@ -156,7 +155,7 @@ impl ReferenceService {
             .read(|c| {
                 Box::pin(async move {
                     let rows = repo::list(&mut *c, list.as_str()).await?;
-                    if plan_reorder(&rows, ids)?.is_empty() {
+                    if plan_reorder(rows, ids)?.is_empty() {
                         Ok(Some(list_values(c, list, usages).await?))
                     } else {
                         Ok(None)
@@ -172,7 +171,7 @@ impl ReferenceService {
             .write(|tx| {
                 Box::pin(async move {
                     let rows = repo::list(tx.conn(), list.as_str()).await?;
-                    let moves = plan_reorder(&rows, ids)?;
+                    let moves = plan_reorder(rows, ids)?;
                     if moves.is_empty() {
                         return Err(NOTHING_TO_DO);
                     }
@@ -506,23 +505,14 @@ async fn insert_new(tx: &mut WriteTx<'_>, value: NewValue<'_>) -> Result<RefValu
 }
 
 /// The moves of a reorder: each row whose position changes, with its new position. Empty when nothing moves.
-fn plan_reorder(rows: &[RefValueRow], ids: &[Id]) -> Result<Vec<(RefValueRow, i64)>, CoreError> {
-    let mismatch = validation("ids", "ref.reorder_mismatch");
-    let wanted: HashSet<Id> = ids.iter().copied().collect();
-    if wanted.len() != ids.len()
-        || ids.len() != rows.len()
-        || rows.iter().any(|r| !wanted.contains(&r.id))
-    {
-        return Err(mismatch);
-    }
-    let mut moves = Vec::new();
-    for (position, id) in (0_i64..).zip(ids) {
-        let row = rows.iter().find(|r| r.id == *id).ok_or(mismatch)?;
-        if row.position != position {
-            moves.push((row.clone(), position));
-        }
-    }
-    Ok(moves)
+fn plan_reorder(rows: Vec<RefValueRow>, ids: &[Id]) -> Result<Vec<(RefValueRow, i64)>, CoreError> {
+    let rows = in_order(rows, |row| row.id, ids)
+        .ok_or_else(|| validation("ids", "ref.reorder_mismatch"))?;
+    Ok(rows
+        .into_iter()
+        .zip(0..)
+        .filter(|(row, position)| row.position != *position)
+        .collect())
 }
 
 /// Trims a label and checks its length.

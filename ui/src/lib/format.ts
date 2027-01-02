@@ -20,6 +20,8 @@ const oneDigit = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
 const timeFormat = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
+const shortDateFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
+
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 
 /** `Date.UTC` maps years 0-99 to 1900-1999; this keeps the year as written. */
@@ -73,6 +75,11 @@ const isLocalDate = (d: LocalDate | UtcInstant): d is LocalDate => LOCAL_DATE.te
 export function formatDate(d: LocalDate | UtcInstant): string {
   if (isLocalDate(d)) return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
   return dateFormat.format(new Date(d));
+}
+
+/** « 16 déc. », system zone. */
+export function formatShortDate(date: Date): string {
+  return shortDateFormat.format(date);
 }
 
 /** « 14:05 », 24 h, system zone. */
@@ -180,4 +187,12 @@ export function startOfWeek(d: LocalDate): LocalDate {
 /** Today's date in the system zone. */
 export function todayLocalDate(now: Date = new Date()): LocalDate {
   return `${pad(now.getFullYear(), 4)}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}` as LocalDate;
+}
+
+/** Whether `date` is today or yesterday in the system zone; `null` for any other day. */
+export function recentDay(date: Date, now: Date = new Date()): "today" | "yesterday" | null {
+  const day = todayLocalDate(date);
+  const today = todayLocalDate(now);
+  if (day === today) return "today";
+  return day === addDays(today, -1) ? "yesterday" : null;
 }

@@ -67,6 +67,21 @@ impl CoreError {
             key: "amount.overflow",
         }
     }
+
+    /// The name of the variant, for a log that must not show the rest.
+    pub(crate) const fn kind(&self) -> &'static str {
+        match self {
+            Self::NotFound { .. } => "not_found",
+            Self::Validation { .. } => "validation",
+            Self::Conflict { .. } => "conflict",
+            Self::PermissionDenied { .. } => "permission_denied",
+            Self::CalendarUnavailable => "calendar_unavailable",
+            Self::Maintenance => "maintenance",
+            Self::SchemaMismatch => "schema_mismatch",
+            Self::Storage => "storage",
+            Self::Internal => "internal",
+        }
+    }
 }
 
 impl From<DbError> for CoreError {

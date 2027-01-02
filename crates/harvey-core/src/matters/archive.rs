@@ -5,6 +5,7 @@ use std::pin::Pin;
 
 use harvey_db::repos::matter::{self as repo, MatterRow};
 
+use super::quick::QuickAccessHook;
 use super::service::{NOT_FOUND, save};
 use crate::contacts::shared::NOTHING_TO_DO;
 use crate::reference::{MatterSemantic, RefSemantic};
@@ -13,7 +14,7 @@ use crate::{Action, CoreError, Id, WriteTx};
 /// The boxed future of a matter hook: a [`MatterArchivedHook`] or a `MatterDuplicatedHook`.
 pub type HookFuture<'a> = Pin<Box<dyn Future<Output = Result<(), CoreError>> + Send + 'a>>;
 
-/// What must happen with the archiving of a matter: stop its timer (#84), unpin it (#74).
+/// What must happen with the archiving of a matter: unpin it (#74), stop its timer (#84).
 pub trait MatterArchivedHook: fmt::Debug + Send + Sync {
     /// Called once per archived matter, after its row and its `change_log` row are written, in the same transaction. Its
     /// error rolls everything back, a cascade from the client included.
@@ -25,9 +26,9 @@ pub trait MatterArchivedHook: fmt::Debug + Send + Sync {
 /// The hooks a service runs, in order.
 pub type ArchiveHooks = &'static [&'static dyn MatterArchivedHook];
 
-/// Every hook. `MatterService` and `ContactService` both read it, so no process forgets one. Empty until #74 and #84
-/// append theirs.
-pub const MATTER_ARCHIVED_HOOKS: ArchiveHooks = &[];
+/// Every hook. `MatterService` and `ContactService` both read it, so no process forgets one. #84
+/// appends its own.
+pub const MATTER_ARCHIVED_HOOKS: ArchiveHooks = &[&QuickAccessHook];
 
 /// Archives the matter `before` in the caller's transaction: its row, its `change_log` row, then the `hooks`. The one
 /// place that does it.

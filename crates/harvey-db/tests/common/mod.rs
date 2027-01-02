@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use harvey_db::id::{Id, SEEDED_USER_ID};
-use harvey_db::migrate::{NoopHooks, run};
+use harvey_db::migrate::{MigrationOutcome, NoopHooks, run, testing};
 use harvey_db::repos::client::ClientRow;
 use harvey_db::repos::company::CompanyRow;
 use harvey_db::repos::contact_point::{self as points, ContactPointRow, Owner};
@@ -17,7 +17,8 @@ use harvey_db::repos::person::PersonRow;
 use harvey_db::repos::ref_value::{self as ref_values, RefValueRow};
 use harvey_db::time::{Clock, FakeClock, UtcInstant, fixtures};
 use harvey_db::{
-    DataDir, Db, DbConfig, DbError, Jitter, LATEST_SCHEMA_VERSION, OpenRole, RetryPolicy,
+    DataDir, Db, DbConfig, DbError, Jitter, LATEST_SCHEMA_VERSION, MIGRATIONS, OpenRole,
+    RetryPolicy,
 };
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 use sqlx::{AssertSqlSafe, Connection, Executor, SqliteConnection};
@@ -76,6 +77,37 @@ pub async fn latest() -> (tempfile::TempDir, SqliteConnection) {
     db.close().await;
     let conn = raw_conn(tmp.path()).await;
     (tmp, conn)
+}
+
+/// Checks that the migrations after `version` make the tables, indexes and triggers `expected`, from an empty database and
+/// from one at `version`.
+pub async fn assert_created_since(version: u32, expected: &[impl AsRef<str>]) {
+    let empty = tempfile::tempdir().unwrap();
+    let db = open_app(empty.path(), LATEST_SCHEMA_VERSION).await;
+    run(&db, &NoopHooks).await.unwrap();
+    db.close().await;
+
+    let released = tempfile::tempdir().unwrap();
+    let db = testing::migrated_to(data_dir(released.path()), version, MIGRATIONS)
+        .await
+        .unwrap();
+    assert_eq!(
+        run(&db, &NoopHooks).await.unwrap(),
+        MigrationOutcome::Migrated {
+            from: version,
+            to: LATEST_SCHEMA_VERSION,
+            applied: (version + 1..=LATEST_SCHEMA_VERSION).collect()
+        }
+    );
+    db.close().await;
+
+    for root in [empty.path(), released.path()] {
+        let (_, names) = observe(root).await;
+        for name in expected {
+            let name = name.as_ref();
+            assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
+        }
+    }
 }
 
 /// The SQLite message of a refused statement.

@@ -1,5 +1,6 @@
 /** The reads of matters and of their parties (#73). `entity_changed` refetches them (lib/query/entityEvents.ts). */
 import { keepPreviousData, type QueryClient, useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import type {
   MatterListFilter_Deserialize,
   MatterParty_Serialize,
@@ -51,6 +52,19 @@ export const previewKey = (clientId: string | null, areaId: string | null) =>
 export const partiesKey = (matterId: string) => ["matter_party", "list", matterId] as const;
 
 export const useMatter = (id: string) => useRecord("matter", id);
+
+/**
+ * Records that the matter was opened (#74), once for the life of the caller. A read of its own, whose answer is
+ * dropped: the page waits for it neither with the matter in the cache nor without, and a failure changes nothing.
+ */
+export function useRecordOpening(id: string): void {
+  const recorded = useRef<string>(undefined);
+  useEffect(() => {
+    if (recorded.current === id) return;
+    recorded.current = id;
+    void unwrap(commands.matterGet(id, { record_recent: true })).catch(() => {});
+  }, [id]);
+}
 
 /** Every match, in the server's order (the page sorts). The previous rows of the same client stay meanwhile. */
 export function useMatterList(params: MatterListParams = {}, { enabled = true }: { enabled?: boolean } = {}) {

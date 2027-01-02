@@ -19,10 +19,13 @@ use harvey_core::backup::{
     BackupFolderKind, BackupFolderLocation, BackupFolderState, BackupKey, BackupOutcome,
     BackupRunner, BackupStatus, FakeKeyStore, KeyId, KeyStore, KeyStoreError, LiveDbIntegrity,
 };
+use harvey_core::contacts::ContactService;
 use harvey_core::dashboard::{BackupSection, DashboardBackupAlert};
+use harvey_core::matters::MatterService;
 use harvey_core::onboarding::BackupSetup;
+use harvey_core::reference::ReferenceService;
 use harvey_core::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BackupFolder};
-use harvey_core::{Actor, Clock, CoreError, Ctx, UtcInstant};
+use harvey_core::{Actor, Clock, CoreError, Ctx, Id, UtcInstant};
 use harvey_db::{LATEST_SCHEMA_VERSION, LocalDir};
 use jiff::SignedDuration;
 use serde_json::{Value, json};
@@ -240,6 +243,59 @@ async fn an_unchanged_database_is_skipped_except_on_demand() {
         triggers,
         ["quit", "quit", "interval", "manual", "quit", "quit"]
     );
+}
+
+/// A new matter.
+async fn matter(ctx: &Ctx) -> Id {
+    let refs = ReferenceService::new(ctx.clone());
+    refs.seed_defaults_if_empty().await.unwrap();
+    let client = json!({ "new_person": { "last_name": "Dupont" }, "stage": "client" });
+    let client = serde_json::from_value(client).unwrap();
+    let client = ContactService::new(ctx.clone()).client_create(client).await;
+    let input = json!({ "client_id": client.unwrap().id, "title": "Divorce" });
+    let input = serde_json::from_value(input).unwrap();
+    let matter = MatterService::new(ctx.clone()).create(input).await;
+    matter.unwrap().id
+}
+
+#[tokio::test]
+async fn an_opening_is_no_change_and_a_pin_is_one() {
+    let app = App::with_folder().await;
+    let id = matter(&app.ctx).await;
+    let matters = MatterService::new(app.ctx.clone());
+    let last_id = async || {
+        let read = app.ctx.read(|c| {
+            Box::pin(async move {
+                let sql = "SELECT max(id) FROM change_log";
+                Ok(sqlx::query_scalar::<_, i64>(sql).fetch_one(c).await?)
+            })
+        });
+        read.await.unwrap()
+    };
+    assert_eq!(app.quit().await, OK);
+    // What the versions before the recent matters wrote, and such an entry still counts as unchanged.
+    assert_eq!(app.log()[0]["last_change_log_id"], json!(last_id().await));
+    assert_eq!(
+        app.local_record()["last_change_log_id"],
+        json!(last_id().await)
+    );
+    assert_eq!(app.quit().await, SKIPPED);
+
+    let before = last_id().await;
+    matters.get(id, true).await.unwrap();
+    assert!(last_id().await > before);
+    assert_eq!(app.tick(hours(4)).await, Some(SKIPPED));
+    assert_eq!((app.files().len(), app.copies().len()), (1, 1));
+
+    matters.pin(id).await.unwrap();
+    assert_eq!(app.tick(hours(4)).await, Some(OK));
+    assert_eq!((app.files().len(), app.copies().len()), (2, 2));
+
+    // The snapshot and the live database agree when the last row is an opening.
+    matters.get(id, true).await.unwrap();
+    assert_eq!(app.now().await, OK);
+    assert_eq!(app.quit().await, SKIPPED);
+    assert_eq!((app.files().len(), app.copies().len()), (3, 2));
 }
 
 #[tokio::test]

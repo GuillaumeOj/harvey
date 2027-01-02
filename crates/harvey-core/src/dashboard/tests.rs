@@ -8,9 +8,10 @@ use serde_json::json;
 use sqlx::SqliteConnection;
 use tempfile::TempDir;
 
-use super::service::{kind, run_section};
+use super::service::run_section;
 use super::*;
 use crate::contacts::{ClientArchiveOptions, ContactService};
+use crate::matters::{MatterService, QuickMatter};
 use crate::migrate::testing::migrated_to;
 use crate::reference::{RefColor, RefList, RefPatch, RefSemantic, RefTag, ReferenceService};
 use crate::{Actor, CoreError, Ctx, FakeClock, Id, LocalDate, UtcInstant};
@@ -21,13 +22,15 @@ const T0: UtcInstant = UtcInstant::from_millisecond_unchecked(1_780_000_000_000)
 struct Fake {
     welcome: Result<Option<Welcome>, CoreError>,
     prospects: Result<ProspectsByStatus, CoreError>,
+    recent: Result<RecentMatters, CoreError>,
 }
 
-/// `welcome` as given, no prospect.
+/// `welcome` as given, no prospect and no matter.
 fn fake_welcome(welcome: Result<Option<Welcome>, CoreError>) -> Fake {
     Fake {
         welcome,
         prospects: Ok(ProspectsByStatus::default()),
+        recent: Ok(RecentMatters::default()),
     }
 }
 
@@ -46,6 +49,14 @@ impl DashboardRepo for Fake {
         _query: DashboardQuery,
     ) -> impl Future<Output = Result<ProspectsByStatus, CoreError>> + Send + 'c {
         std::future::ready(self.prospects.clone())
+    }
+
+    fn recent_matters<'c>(
+        &'c self,
+        _conn: &'c mut SqliteConnection,
+        _query: DashboardQuery,
+    ) -> impl Future<Output = Result<RecentMatters, CoreError>> + Send + 'c {
+        std::future::ready(self.recent.clone())
     }
 }
 
@@ -118,6 +129,7 @@ async fn welcome_on_and_off() {
                 welcome: Some(Welcome {}),
                 backup: None,
                 prospects_by_status: Some(ProspectsByStatus::default()),
+                recent_matters: Some(RecentMatters::default()),
             },
             failed: vec![],
         }
@@ -214,8 +226,41 @@ fn a_count() -> ProspectsByStatus {
     }
 }
 
+fn a_matter() -> RecentMatters {
+    RecentMatters {
+        matters: vec![QuickMatter {
+            matter_id: "0190a5c0-0000-7000-8000-000000000009".parse().unwrap(),
+            reference: "2026-0001".into(),
+            title: Some("Divorce".into()),
+            client_name: Some("Jeanne Dupont".into()),
+            pinned: true,
+            last_used_at: None,
+        }],
+    }
+}
+
+#[test]
+fn recent_matters_serialise_without_a_value_in_debug() {
+    let section = a_matter();
+    assert_eq!(
+        serde_json::to_value(&section).unwrap(),
+        json!({ "matters": [{
+            "matter_id": "0190a5c0-0000-7000-8000-000000000009",
+            "reference": "2026-0001",
+            "title": "Divorce",
+            "client_name": "Jeanne Dupont",
+            "pinned": true,
+            "last_used_at": null,
+        }] })
+    );
+    let text = format!("{section:?}");
+    for value in ["2026-0001", "Divorce", "Dupont"] {
+        assert!(!text.contains(value), "{text}");
+    }
+}
+
 #[tokio::test]
-async fn a_failing_section_leaves_the_other_one() {
+async fn a_failing_section_leaves_the_other_ones() {
     let env = env().await;
     let get = async |repo: Fake| {
         let svc = DashboardService::with_repo(env.ctx.clone(), repo);
@@ -224,22 +269,29 @@ async fn a_failing_section_leaves_the_other_one() {
     let dashboard = get(Fake {
         welcome: Ok(Some(Welcome {})),
         prospects: Err(CoreError::Internal),
+        recent: Ok(a_matter()),
     })
     .await
     .unwrap();
     assert_eq!(dashboard.cards.welcome, Some(Welcome {}));
     assert_eq!(dashboard.cards.prospects_by_status, None);
+    assert_eq!(dashboard.cards.recent_matters, Some(a_matter()));
     assert_eq!(dashboard.failed, [DashboardSection::ProspectsByStatus]);
 
     let count = a_count();
     let dashboard = get(Fake {
         welcome: Err(CoreError::Internal),
         prospects: Ok(count.clone()),
+        recent: Err(CoreError::Internal),
     })
     .await
     .unwrap();
     assert_eq!(dashboard.cards.prospects_by_status, Some(count));
-    assert_eq!(dashboard.failed, [DashboardSection::Welcome]);
+    assert_eq!(dashboard.cards.recent_matters, None);
+    assert_eq!(
+        dashboard.failed,
+        [DashboardSection::Welcome, DashboardSection::RecentMatters]
+    );
 
     for error in [
         CoreError::Storage,
@@ -249,6 +301,12 @@ async fn a_failing_section_leaves_the_other_one() {
         let repo = Fake {
             welcome: Ok(None),
             prospects: Err(error),
+            recent: Ok(RecentMatters::default()),
+        };
+        assert_eq!(get(repo).await, Err(error));
+        let repo = Fake {
+            recent: Err(error),
+            ..fake_welcome(Ok(None))
         };
         assert_eq!(get(repo).await, Err(error));
     }
@@ -269,6 +327,7 @@ fn prospects_by_status_serialises_without_a_name_in_debug() {
     for section in [
         DashboardSection::Welcome,
         DashboardSection::ProspectsByStatus,
+        DashboardSection::RecentMatters,
     ] {
         assert_eq!(serde_json::to_value(section).unwrap(), section.as_str());
     }
@@ -335,6 +394,53 @@ async fn the_sql_repository_counts_live_open_prospects_only() {
 }
 
 #[tokio::test]
+async fn the_sql_repository_shows_eight_matters_pins_first() {
+    let env = env().await;
+    let refs = ReferenceService::new(env.ctx.clone());
+    refs.seed_defaults_if_empty().await.unwrap();
+    let svc = DashboardService::new(env.ctx.clone());
+    let shown = async || {
+        let dashboard = svc.get(day("2026-06-01"), Ok(None)).await.unwrap();
+        assert!(dashboard.failed.is_empty());
+        dashboard.cards.recent_matters.unwrap().matters
+    };
+    assert_eq!(shown().await, [], "a section all the same");
+
+    let client = json!({
+        "new_person": { "first_name": "Jeanne", "last_name": "Dupont" }, "stage": "client",
+    });
+    let client = ContactService::new(env.ctx.clone())
+        .client_create(serde_json::from_value(client).unwrap())
+        .await
+        .unwrap();
+    let matters = MatterService::new(env.ctx.clone());
+    let mut ids = Vec::new();
+    for hour in 0..9 {
+        let input = json!({ "client_id": client.id, "title": "Divorce" });
+        let input = serde_json::from_value(input).unwrap();
+        let id = matters.create(input).await.unwrap().id;
+        let at = T0.as_millisecond() + hour * 3_600_000;
+        let at = UtcInstant::from_millisecond_unchecked(at);
+        matters.touch_recent(id, at).await.unwrap();
+        ids.push(id);
+    }
+    matters.pin(ids[0]).await.unwrap();
+
+    let lines = shown().await;
+    let order: Vec<Id> = lines.iter().map(|line| line.matter_id).collect();
+    let recent = ids[2..].iter().rev().copied();
+    assert_eq!(
+        order,
+        [ids[0]].into_iter().chain(recent).collect::<Vec<_>>()
+    );
+    // The setting for the widget and the menu bar, on by default, does not reach the card.
+    for line in &lines {
+        assert_eq!(line.title.as_deref(), Some("Divorce"));
+        assert_eq!(line.client_name.as_deref(), Some("Jeanne Dupont"));
+    }
+}
+
+#[tokio::test]
 async fn today_follows_the_clock_across_midnights() {
     let env = env().await;
     let svc = DashboardService::new(env.ctx.clone());
@@ -398,9 +504,9 @@ fn run_section_fails_on_the_fatal_kinds() {
 
 #[test]
 fn kinds_are_variant_names() {
-    assert_eq!(kind(&CoreError::Conflict { key: "secret" }), "conflict");
-    assert_eq!(kind(&CoreError::Storage), "storage");
-    assert_eq!(kind(&CoreError::NotFound { entity: "x" }), "not_found");
+    assert_eq!(CoreError::Conflict { key: "secret" }.kind(), "conflict");
+    assert_eq!(CoreError::Storage.kind(), "storage");
+    assert_eq!(CoreError::NotFound { entity: "x" }.kind(), "not_found");
 }
 
 #[test]
@@ -411,6 +517,7 @@ fn payload_serialises_as_documented() {
             welcome: Some(Welcome {}),
             backup: None,
             prospects_by_status: None,
+            recent_matters: None,
         },
         failed: vec![DashboardSection::Welcome],
     };
@@ -418,7 +525,7 @@ fn payload_serialises_as_documented() {
         serde_json::to_value(&dashboard).unwrap(),
         serde_json::json!({
             "today": "2026-06-01",
-            "cards": {"welcome": {}, "backup": null, "prospects_by_status": null},
+            "cards": {"welcome": {}, "backup": null, "prospects_by_status": null, "recent_matters": null},
             "failed": ["welcome"]
         })
     );

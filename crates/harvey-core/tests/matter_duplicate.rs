@@ -187,7 +187,7 @@ async fn the_parties_are_copied_column_by_column() {
     assert!(copies[0].notes_text.is_some());
     assert!(w.rows(source.id).await == before);
     assert!(w.matters.party_list(source.id).await.unwrap() == listed);
-    assert!(w.matters.get(source.id).await.unwrap() == source);
+    assert!(w.matters.get(source.id, false).await.unwrap() == source);
     assert_eq!(
         w.f.logged(skip).await,
         [
@@ -223,6 +223,18 @@ async fn the_parties_are_left_when_not_asked() {
 // --- the new matter -----------------------------------------------------------------------------------------------
 
 #[tokio::test]
+async fn the_copy_of_a_pinned_matter_is_not_pinned() {
+    let w = World::new().await;
+    let source = w.matter(json!({})).await;
+    let source = w.matters.pin(source.id).await.unwrap();
+    let skip = w.f.log().await.len();
+    let new = w.duplicate(&source, json!({})).await.unwrap();
+    assert!(!new.pinned);
+    assert!(w.matters.get(source.id, false).await.unwrap() == source);
+    assert_eq!(w.f.logged(skip).await, ["matter create"]);
+}
+
+#[tokio::test]
 async fn the_new_matter_takes_nothing_else_from_the_source() {
     let w = World::new().await;
     let closed = w.f.value(RefList::MatterStatus, "Clos").await.id;
@@ -250,8 +262,8 @@ async fn the_new_matter_takes_nothing_else_from_the_source() {
     assert_eq!(new.summary, None);
     assert_eq!(new.practice_area, None, "none, not that of the source");
     assert!(!new.mcp_excluded);
-    assert!(w.matters.get(new.id).await.unwrap() == new);
-    assert!(w.matters.get(source.id).await.unwrap() == source);
+    assert!(w.matters.get(new.id, false).await.unwrap() == new);
+    assert!(w.matters.get(source.id, false).await.unwrap() == source);
     assert_eq!(w.f.logged(skip).await, ["matter create"]);
 
     let blank = w

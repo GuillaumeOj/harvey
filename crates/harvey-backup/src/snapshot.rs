@@ -7,6 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use harvey_db::connect::{snapshot_options, user_version};
+use harvey_db::repos::change_log::last_id_to_back_up;
 use harvey_db::time::{Clock, UtcInstant};
 use harvey_db::{DataDir, DbError};
 use serde::{Deserialize, Serialize};
@@ -53,7 +54,7 @@ impl fmt::Debug for Snapshot {
 pub(crate) struct Facts {
     pub(crate) schema_version: u32,
     pub(crate) record_counts: BTreeMap<String, u64>,
-    /// `None` when the schema has no `change_log` yet, or it is empty.
+    /// [`last_id_to_back_up`]: `None` also when the schema has no `change_log` yet.
     pub(crate) last_change_log_id: Option<i64>,
 }
 
@@ -135,9 +136,7 @@ async fn inspect(copy: &Path, cancelled: &StopFlag) -> Result<Facts, BackupError
     let schema_version = user_version(&mut conn).await?;
     let record_counts = record_counts(&mut conn).await?;
     let last_change_log_id = if record_counts.contains_key("change_log") {
-        sqlx::query_scalar("SELECT max(id) FROM change_log")
-            .fetch_one(&mut conn)
-            .await?
+        last_id_to_back_up(&mut conn).await?
     } else {
         None
     };

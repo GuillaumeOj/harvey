@@ -13,6 +13,7 @@ import { typeAtEnd } from "@/test/editor";
 import { areaTag, matter } from "@/test/matters";
 import { FakeMattersApp, setUpMattersApp } from "@/test/mattersApp";
 import fixture from "../../../../tests/fixtures/long-note-50p.json";
+import { registerPinButton } from "./PinButton";
 import { registerMatterAction, registerMatterHeaderSlot, registerMatterTab } from "./registry";
 import { registerSummaryTab } from "./summary";
 
@@ -49,6 +50,11 @@ const tabs = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
 const stored = () => app.matters.matters.get("m1") as ReturnType<typeof matter>;
 const updates = () => app.matters.of("matter_update").map(({ patch }) => patch);
 const toasts = () => getToasts().map((toast) => toast.message);
+/** The `matter_get` calls that record an opening, and the ones that only read. */
+const gets = (recording: boolean) =>
+  app.matters
+    .of("matter_get")
+    .filter(({ options }) => (options as { record_recent: boolean }).record_recent === recording);
 const changed = () => act(() => events.entityChanged.emit({ entity: "matter", ids: ["m1"], source: "mcp" }));
 
 async function open(path = "/dossiers/m1") {
@@ -132,7 +138,7 @@ describe("the header", () => {
     title().setSelectionRange(3, 3);
     app.matters.change("m1", { mcp_excluded: true });
     await changed();
-    await waitFor(() => expect(app.matters.of("matter_get").length).toBeGreaterThan(1));
+    await waitFor(() => expect(gets(false).length).toBeGreaterThan(1));
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(title()).toHaveValue("Divorce Martin en cours");
     expect(title().selectionStart).toBe(3);
@@ -452,5 +458,125 @@ describe("the states", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Élément supprimé" })).toBeInTheDocument();
     expect(screen.getByText("Ce dossier a été supprimé ou n’existe pas.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Retour aux dossiers" })).toHaveAttribute("href", "/dossiers");
+  });
+});
+
+describe("the recording of openings", () => {
+  const ids = () => gets(true).map(({ id }) => id);
+
+  it("records once per opening, not on a refetch, a saved field or a tab change", async () => {
+    removals.push(registerMatterTab({ id: "x", label: "nav.agenda", order: 40, component: () => null }));
+    const { user, router } = await open();
+    await user.click(screen.getByRole("tab", { name: "Agenda" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/dossiers/m1/x"));
+    await user.click(title());
+    await user.keyboard(" bis{Enter}");
+    await waitFor(() => expect(updates()).toHaveLength(1));
+    const reads = gets(false).length;
+    await changed();
+    await waitFor(() => expect(gets(false).length).toBeGreaterThan(reads));
+    expect(ids()).toEqual(["m1"]);
+  });
+
+  it("records again at each new opening, of a matter already in the cache too", async () => {
+    const { router } = await open();
+    const go = (id: string) => act(() => router.navigate({ to: "/dossiers/$id", params: { id } }));
+    await go("other");
+    await heading("Autre");
+    await go("m1");
+    await heading();
+    expect(ids()).toEqual(["m1", "other", "m1"]);
+  });
+
+  it("shows a cached matter without waiting for the recording, and one whose recording fails", async () => {
+    const { router } = await open();
+    await act(() => router.navigate({ to: "/dossiers" }));
+    const release = app.matters.hold("matter_get", { kind: "storage" });
+    await act(() => router.navigate({ to: "/dossiers/$id", params: { id: "m1" } }));
+    await heading();
+    expect(ids()).toEqual(["m1", "m1"]);
+    await act(async () => release());
+    expect(title()).toHaveValue("Divorce Martin");
+    expect(toasts()).toEqual([]);
+  });
+});
+
+describe("the pin button", () => {
+  const pin = () => screen.getByRole("button", { name: "Épingler" });
+  const unpin = () => screen.getByRole("button", { name: "Désépingler" });
+  const writes = () => app.matters.calls.map(({ cmd }) => cmd).filter((cmd) => /matter_(un)?pin/.test(cmd));
+
+  beforeEach(() => {
+    removals.push(registerPinButton());
+  });
+
+  it("pins and unpins, with its name as tooltip and a filled icon once pinned", async () => {
+    const { user } = await open();
+    expect(pin().querySelector("svg")).not.toHaveClass("fill-current");
+    await user.tab();
+    act(() => pin().focus());
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(writes()).toEqual(["matter_pin"]));
+    expect(unpin()).toHaveFocus();
+    expect(unpin()).toHaveClass("text-primary");
+    expect(unpin().querySelector("svg")).toHaveClass("fill-current");
+    await user.unhover(unpin());
+    await user.hover(unpin());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Désépingler");
+    await user.click(unpin());
+    await waitFor(() => expect(writes()).toEqual(["matter_pin", "matter_unpin"]));
+    expect(pin()).toBeInTheDocument();
+    expect(stored().pinned).toBe(false);
+  });
+
+  it("answers at once and keeps the last choice while the writes are sent", async () => {
+    const { user } = await open();
+    const release = app.matters.hold("matter_pin");
+    await user.click(pin());
+    await user.click(unpin());
+    await user.click(pin());
+    expect(unpin()).toBeInTheDocument();
+    await act(async () => release());
+    await waitFor(() => expect(writes()).toEqual(["matter_pin", "matter_unpin", "matter_pin"]));
+    await waitFor(() => expect(stored().pinned).toBe(true));
+    expect(unpin()).toBeInTheDocument();
+  });
+
+  it("never shows the old state once the write is stored", async () => {
+    const { user } = await open();
+    const release = app.matters.hold("matter_pin");
+    await user.click(pin());
+    const renamed = vi.fn();
+    const observer = new MutationObserver(renamed);
+    observer.observe(unpin(), { attributeFilter: ["aria-label"] });
+    release();
+    // Outside `act`, which would render only once everything has settled.
+    await waitFor(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    observer.disconnect();
+    expect(renamed).not.toHaveBeenCalled();
+    expect(stored().pinned).toBe(true);
+  });
+
+  it("goes back and says why when the command fails", async () => {
+    const { user } = await open();
+    const release = app.matters.hold("matter_pin", { kind: "validation", field: "matter_id", key: "matter.archived" });
+    await user.click(pin());
+    expect(unpin()).toBeInTheDocument();
+    await act(async () => release());
+    await waitFor(() => expect(pin()).toBeInTheDocument());
+    expect(toasts()).toEqual(["Ce dossier est archivé. Restaurez-le pour l’épingler."]);
+  });
+
+  it("follows a pin made elsewhere", async () => {
+    await open();
+    app.matters.matters.set("m1", { ...stored(), pinned: true });
+    await act(() => events.entityChanged.emit({ entity: "pinned_matter", ids: ["m1"], source: "mcp" }));
+    expect(await screen.findByRole("button", { name: "Désépingler" })).toBeInTheDocument();
+  });
+
+  it("is not there for an archived matter", async () => {
+    app.matters.change("m1", { archived_at: "2026-01-01T09:00:00.000Z" });
+    await open();
+    expect(screen.queryByRole("button", { name: /pingler/ })).not.toBeInTheDocument();
   });
 });

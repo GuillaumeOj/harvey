@@ -59,6 +59,8 @@
     "allow-matter-archive",
     "allow-matter-restore",
     "allow-matter-duplicate",
+    "allow-matter-pin",
+    "allow-matter-unpin",
     "allow-matter-reference-preview",
     "allow-matter-party-list",
     "allow-matter-party-add",

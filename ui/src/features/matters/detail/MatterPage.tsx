@@ -8,7 +8,7 @@ import { openQuickCreate, TabList, TabPanel } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { RecordFrame } from "../../contacts/detail/RecordFrame";
-import { useMatter } from "../queries";
+import { useMatter, useRecordOpening } from "../queries";
 import { MatterHeader } from "./MatterHeader";
 import { useMatterTabs } from "./registry";
 
@@ -19,6 +19,7 @@ export function MatterPage() {
 
 function MatterDetail({ id, tab }: { id: string; tab: string | undefined }) {
   const query = useMatter(id);
+  useRecordOpening(id);
   const navigate = useNavigate();
   const idPrefix = useId();
   const tabs = useMatterTabs();

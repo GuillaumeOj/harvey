@@ -6,19 +6,14 @@ import { Bar } from "@/features/dashboard/chrome/shared";
 import { DASHBOARD_ORDER, registerDashboardCard } from "@/features/dashboard/registry";
 import { type MessageKey, t } from "@/i18n";
 import { isCovered, type StaleKind, staleKind, useBackupStatus } from "@/lib/backup/status";
-import { addDays, asUtcInstant, formatTime, todayLocalDate } from "@/lib/format";
-
-const shortDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
+import { asUtcInstant, formatShortDate, formatTime, recentDay } from "@/lib/format";
 
 /** « aujourd’hui 08:12 », « hier 08:12 », « 12 déc. »: the short form of the chips. */
 export function formatChipWhen(at: string, now: Date = new Date()): string {
   const date = new Date(at);
-  const day = todayLocalDate(date);
-  const today = todayLocalDate(now);
-  const time = formatTime(asUtcInstant(at));
-  if (day === today) return t("dashboard.backup.when.today", { time });
-  if (day === addDays(today, -1)) return t("dashboard.backup.when.yesterday", { time });
-  return shortDate.format(date);
+  const day = recentDay(date, now);
+  if (day !== null) return t(`dashboard.backup.when.${day}`, { time: formatTime(asUtcInstant(at)) });
+  return formatShortDate(date);
 }
 
 type Chip = { tone: ChipTone; value: string };
