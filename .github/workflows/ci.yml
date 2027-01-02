@@ -1,10 +1,14 @@
 # CI for Harvey.
 #
-# One workflow, one set of required checks (see docs/ci.md): `build-macos`
-# (#23), the lint, dependency, brand and test jobs (#21), `e2e` (#28) and the
-# dependency policy (#22). Later issues add their jobs here (#32, #88).
-# `sign-notarize` is NOT here: it lives in a separate, tag-only workflow (#117),
-# so no secret is ever reachable from this one.
+# One workflow, one set of required checks (see docs/ci.md). Later issues add
+# their jobs here (#88). `sign-notarize` is NOT here: it lives in a separate,
+# tag-only workflow (#117), so no secret is ever reachable from this one.
+#
+# Order: every Ubuntu job, then the macOS jobs one at a time. The reason and the
+# rules are in docs/ci.md (« Job order »); scripts/ci-jobs.test.ts checks them.
+#
+# Job names are the required status checks of `main` (docs/ci.md): never rename
+# one without updating the branch protection.
 name: CI
 
 on:
@@ -19,47 +23,19 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Shared by the two test-rust jobs, so that they cannot disagree.
+env:
+  # Crates whose real code only compiles on macOS. test-rust-macos lints,
+  # measures and gates exactly these; test-rust-ubuntu (fake-platform) gates
+  # all the others.
+  MACOS_ONLY_CRATES: harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app
+  # SPIKE(#27): throwaway harvey-mcp spike code (ADR-004), excluded from coverage until #111
+  # deletes it. Passed to both `cargo llvm-cov` calls. Matches spike paths only.
+  COV_IGNORE: 'crates/harvey-mcp/(src/spike/|src/lib\.rs$|src/bin/harvey-mcp-(spike|launcher)\.rs$)'
+
 jobs:
-  build-macos:
-    name: build-macos
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
-        with:
-          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
-
-      # Installs the toolchain, components and targets from rust-toolchain.toml
-      # (since rustup 1.28, `rustup show` no longer installs anything).
-      - name: Install Rust toolchain
-        run: rustup toolchain install
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
-
-      - name: Build unsigned release
-        run: scripts/release/build.sh
-        env:
-          # harvey-db/build.rs refuses a release build without a Team ID (it names the App Group). This build is
-          # unsigned and never distributed, so it uses the placeholder. The signing pipeline (#116) must refuse it.
-          HARVEY_TEAM_ID: "0000000000"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: harvey-macos-unsigned
-          path: |
-            dist/*.zip
-            dist/SHA256SUMS
-          if-no-files-found: error
-          retention-days: 5
-
   # ---------------------------------------------------------------------------
-  # #21: lint, dependency, brand and test jobs. Job names are the required
-  # status checks of `main` (docs/ci.md): never rename one without updating the
-  # branch protection.
+  # Ubuntu jobs, in parallel. The first macOS job needs all of them.
   # ---------------------------------------------------------------------------
 
   lint-rust:
@@ -148,35 +124,8 @@ jobs:
       - name: No spike code in the production build
         run: bun run --cwd ui check:no-spike
 
-  lint-swift:
-    name: lint-swift
-    # tools/swift-format-pin needs Swift 6.4 (swift-format 604), which only
-    # Xcode 27 ships; macos-15 (Xcode 16.4, Swift 6.1) and macos-26 (Xcode 26.x)
-    # cannot build it. The xcode-27 image is pinned to Xcode 27; the exact
-    # Xcode is selected below.
-    runs-on: xcode-27
-    timeout-minutes: 30
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Swift version
-        id: swift
-        run: |
-          swift --version
-          echo "version=$(swift --version 2>&1 | grep -oE 'Swift version [0-9.]+' | head -n1 | cut -d' ' -f3)" >> "$GITHUB_OUTPUT"
-
-      # The pinned swift-format is built from source on first use (a few minutes).
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: tools/swift-format-pin/.build
-          key: swift-format-${{ runner.os }}-swift${{ steps.swift.outputs.version }}-${{ hashFiles('tools/swift-format-pin/Package.resolved') }}
-
-      - name: swift-format
-        run: scripts/swift-format.sh lint
+      - name: Typecheck the e2e harness
+        run: bun run --cwd e2e typecheck
 
   lint-docs:
     name: lint-docs
@@ -272,118 +221,6 @@ jobs:
       # Fails when brand/generated/ is stale. No dependency: no `bun install` needed.
       - run: bun brand/build-tokens.ts --check
 
-  test-rust:
-    name: test-rust (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    env:
-      # Crates whose real code only compiles on macOS. The macOS leg lints,
-      # measures and gates exactly these; the ubuntu leg (fake-platform) gates
-      # all the others.
-      MACOS_ONLY_CRATES: harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app
-      # SPIKE(#27): throwaway harvey-mcp spike code (ADR-004), excluded from coverage until #111
-      # deletes it. Passed to both `cargo llvm-cov` calls. Matches spike paths only.
-      COV_IGNORE: 'crates/harvey-mcp/(src/spike/|src/lib\.rs$|src/bin/harvey-mcp-(spike|launcher)\.rs$)'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install Tauri system packages
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev \
-            librsvg2-dev build-essential pkg-config
-
-      - name: Install Rust toolchain
-        run: rustup toolchain install
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83  # v2.90.11
-        with:
-          tool: cargo-llvm-cov@0.9.2
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
-        with:
-          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
-
-      # Cargo flags and gate mode for this leg, shared by the steps below. ubuntu: whole
-      # workspace with fake-platform; macOS: `-p` for each MACOS_ONLY_CRATES
-      # entry, real platform code.
-      - name: Select packages
-        run: |
-          if [[ "$RUNNER_OS" == "macOS" ]]; then
-            IFS=, read -ra crates <<< "$MACOS_ONLY_CRATES"
-            packages=()
-            for c in "${crates[@]}"; do packages+=(-p "$c"); done
-            {
-              echo "PACKAGES=${packages[*]}"
-              echo "FEATURES="
-              echo "GATE_MODE=--crates"
-            } >> "$GITHUB_ENV"
-          else
-            {
-              echo "PACKAGES=--workspace"
-              echo "FEATURES=--features fake-platform"
-              echo "GATE_MODE=--skip"
-            } >> "$GITHUB_ENV"
-          fi
-
-      # The multi-process concurrency harness (#38, docs/testing-concurrency.md): real
-      # writer processes on one SQLite file. Its own step on both legs, outside
-      # coverage: the target needs `concurrency-harness`, which the coverage run never
-      # enables. Cost on ubuntu: harvey-core is compiled once more, uninstrumented.
-      - name: concurrency harness
-        run: cargo test -p harvey-core --test concurrency --features concurrency-harness --locked
-
-      # lint-rust (ubuntu) only sees the fake-platform code: the real macOS code
-      # is linted here.
-      - name: clippy (macOS platform code)
-        if: runner.os == 'macOS'
-        run: |
-          read -ra packages <<< "$PACKAGES"
-          cargo clippy "${packages[@]}" --all-targets --locked -- -D warnings
-
-      # The report takes the same package flags as the run, so it never covers a
-      # different set (`report` rejects `--features`). The run also executes
-      # harvey-app's `export_bindings` test, which rewrites ui/src/bindings.ts
-      # (checked below).
-      - name: cargo llvm-cov
-        id: cov
-        run: |
-          read -ra packages <<< "$PACKAGES"
-          read -ra features <<< "$FEATURES"
-          cargo llvm-cov "${packages[@]}" "${features[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --lcov --output-path lcov.info
-          cargo llvm-cov report "${packages[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --json --output-path coverage.json
-
-      # Before the gate, so the reports are kept when the gate fails.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: coverage-${{ matrix.os }}
-          path: |
-            lcov.info
-            coverage.json
-          if-no-files-found: error
-          retention-days: 5
-
-      # macOS: --crates (only the macOS-only crates); ubuntu: --skip (all the others).
-      - name: Coverage gate
-        run: bun scripts/coverage-gate.ts coverage.json "$GATE_MODE" "$MACOS_ONLY_CRATES"
-
-      # Also reported when the gate fails, so both problems show in one run.
-      - name: Bindings are fresh
-        if: ${{ !cancelled() && steps.cov.outcome == 'success' }}
-        run: git diff --exit-code ui/src/bindings.ts
-
   test-ui:
     name: test-ui
     runs-on: ubuntu-24.04
@@ -409,10 +246,191 @@ jobs:
       - name: Vitest with coverage
         run: bun run --cwd ui test:coverage
 
+      # They need no app, only `node` and the system `sqlite3`.
+      - name: Test the e2e helpers
+        run: bun test e2e/helpers
+
+  # The whole workspace, with fake-platform.
+  test-rust-ubuntu:
+    name: test-rust (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Tauri system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev \
+            librsvg2-dev build-essential pkg-config
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83  # v2.90.11
+        with:
+          tool: cargo-llvm-cov@0.9.2
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
+        with:
+          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+
+      # The multi-process concurrency harness (#38, docs/testing-concurrency.md): real
+      # writer processes on one SQLite file. Its own step in both test-rust jobs, outside
+      # coverage: the target needs `concurrency-harness`, which the coverage run never
+      # enables. Cost on ubuntu: harvey-core is compiled once more, uninstrumented.
+      - name: concurrency harness
+        run: cargo test -p harvey-core --test concurrency --features concurrency-harness --locked
+
+      # The report takes the same package flags as the run, so it never covers a
+      # different set (`report` rejects `--features`). The run also executes
+      # harvey-app's `export_bindings` test, which rewrites ui/src/bindings.ts
+      # (checked below).
+      - name: cargo llvm-cov
+        id: cov
+        run: |
+          cargo llvm-cov --workspace --features fake-platform --locked --ignore-filename-regex "$COV_IGNORE" --lcov --output-path lcov.info
+          cargo llvm-cov report --workspace --locked --ignore-filename-regex "$COV_IGNORE" --json --output-path coverage.json
+
+      # Before the gate, so the reports are kept when the gate fails.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: coverage-ubuntu-24.04
+          path: |
+            lcov.info
+            coverage.json
+          if-no-files-found: error
+          retention-days: 5
+
+      # Every crate except the macOS-only ones, gated in test-rust-macos.
+      - name: Coverage gate
+        run: bun scripts/coverage-gate.ts coverage.json --skip "$MACOS_ONLY_CRATES"
+
+      # Also reported when the gate fails, so both problems show in one run.
+      - name: Bindings are fresh
+        if: ${{ !cancelled() && steps.cov.outcome == 'success' }}
+        run: git diff --exit-code ui/src/bindings.ts
+
+  # ---------------------------------------------------------------------------
+  # macOS jobs: one after the other, each one needs the previous one. Add a new
+  # one to the chain, before `build-macos`, which stays last.
+  # ---------------------------------------------------------------------------
+
+  lint-swift:
+    name: lint-swift
+    needs:
+      - lint-rust
+      - lint-ui
+      - lint-docs
+      - deps-exact
+      - osv-scan
+      - brand
+      - test-ui
+      - test-rust-ubuntu
+    # tools/swift-format-pin needs Swift 6.4 (swift-format 604), which only
+    # Xcode 27 ships; macos-15 (Xcode 16.4, Swift 6.1) and macos-26 (Xcode 26.x)
+    # cannot build it. The xcode-27 image is pinned to Xcode 27; the exact
+    # Xcode is selected below.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Swift version
+        id: swift
+        run: |
+          swift --version
+          echo "version=$(swift --version 2>&1 | grep -oE 'Swift version [0-9.]+' | head -n1 | cut -d' ' -f3)" >> "$GITHUB_OUTPUT"
+
+      # The pinned swift-format is built from source on first use (a few minutes).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: tools/swift-format-pin/.build
+          key: swift-format-${{ runner.os }}-swift${{ steps.swift.outputs.version }}-${{ hashFiles('tools/swift-format-pin/Package.resolved') }}
+
+      - name: swift-format
+        run: scripts/swift-format.sh lint
+
+  # The MACOS_ONLY_CRATES, with the real platform code.
+  test-rust-macos:
+    name: test-rust (macos-15)
+    needs: [lint-swift]
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83  # v2.90.11
+        with:
+          tool: cargo-llvm-cov@0.9.2
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
+        with:
+          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+
+      # As in test-rust-ubuntu.
+      - name: concurrency harness
+        run: cargo test -p harvey-core --test concurrency --features concurrency-harness --locked
+
+      # lint-rust (ubuntu) only sees the fake-platform code: the real macOS code
+      # is linted here.
+      - name: clippy (macOS platform code)
+        run: |
+          read -ra packages <<< "-p ${MACOS_ONLY_CRATES//,/ -p }"
+          cargo clippy "${packages[@]}" --all-targets --locked -- -D warnings
+
+      # As in test-rust-ubuntu.
+      - name: cargo llvm-cov
+        id: cov
+        run: |
+          read -ra packages <<< "-p ${MACOS_ONLY_CRATES//,/ -p }"
+          cargo llvm-cov "${packages[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --lcov --output-path lcov.info
+          cargo llvm-cov report "${packages[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --json --output-path coverage.json
+
+      # Before the gate, so the reports are kept when the gate fails.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: coverage-macos-15
+          path: |
+            lcov.info
+            coverage.json
+          if-no-files-found: error
+          retention-days: 5
+
+      # Only the macOS-only crates: test-rust-ubuntu gates all the others.
+      - name: Coverage gate
+        run: bun scripts/coverage-gate.ts coverage.json --crates "$MACOS_ONLY_CRATES"
+
+      # Also reported when the gate fails, so both problems show in one run.
+      - name: Bindings are fresh
+        if: ${{ !cancelled() && steps.cov.outcome == 'success' }}
+        run: git diff --exit-code ui/src/bindings.ts
+
   # macOS end-to-end tests (ADR-005): WebdriverIO drives the real WKWebView of the debug test build, which embeds a
   # loopback-only WebDriver server behind the `e2e` cargo feature. No secret, read-only token, own cache key.
   e2e:
     name: e2e
+    needs: [test-rust-macos]
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -434,12 +452,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Typecheck the e2e harness
-        run: bun run --cwd e2e typecheck
-
-      - name: Test the e2e helpers
-        run: bun test e2e/helpers
-
       - name: Build the e2e test app
         run: bun run --cwd e2e build:app
 
@@ -457,4 +469,41 @@ jobs:
           name: e2e-artifacts
           path: e2e/artifacts/**
           if-no-files-found: ignore
+          retention-days: 5
+
+  build-macos:
+    name: build-macos
+    needs: [e2e]
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
+        with:
+          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+
+      # Installs the toolchain, components and targets from rust-toolchain.toml
+      # (since rustup 1.28, `rustup show` no longer installs anything).
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+
+      - name: Build unsigned release
+        run: scripts/release/build.sh
+        env:
+          # harvey-db/build.rs refuses a release build without a Team ID (it names the App Group). This build is
+          # unsigned and never distributed, so it uses the placeholder. The signing pipeline (#116) must refuse it.
+          HARVEY_TEAM_ID: "0000000000"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: harvey-macos-unsigned
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
           retention-days: 5

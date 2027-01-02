@@ -108,7 +108,8 @@ The database and file helpers of `e2e/helpers/` use `node:` modules and the syst
   - `quick-create.ts` (the modal on screen), `fields.ts` (lists and search fields), `toasts.ts`;
   - `contacts.ts`, `affiliations.ts`, `client-record.ts`, `kanban.ts`.
 
-Their tests run with `bun test e2e/helpers`, also in the `e2e` job.
+Their tests run with `bun test e2e/helpers`, in CI in the `test-ui` job, on Ubuntu: they need `node` and
+`/usr/bin/sqlite3`, not the app. The harness is typechecked in `lint-ui`.
 
 The plugin clicks with `element.click()` and types from JavaScript ([ADR-005](adr/005-macos-e2e.md)). A control that
 listens to `pointerdown` alone does not react to a click: a Radix `DropdownMenu` is opened with `pressKey(…,
