@@ -168,6 +168,7 @@ describe("adding", () => {
     await user.keyboard("{Escape}");
 
     await chooseOwner(user, "Personne", "Zo", /Zoé Bernard/);
+    await waitFor(() => expect(roleBox()).toHaveFocus());
     await chooseRole(user, "Défendeur");
     await user.type(box(/^Juridiction/), " Cour d’appel ");
     await user.type(box(/^Chambre/), "1re");
@@ -282,6 +283,57 @@ describe("a contact created in the dialog", () => {
     expect(parties()).toMatchObject([{ person_id: record?.id, display_name: "Ana Nadia" }]);
   });
 
+  it("leaves nothing of a created person for the next one, and gives the focus to « Changer »", async () => {
+    const { user } = await openAdd();
+    await newPerson(user);
+    await user.type(box(/^Prénom/), "Ana");
+    await user.type(box(/^Courriel/), "ana@x.fr");
+    await chooseRole(user, "Défendeur");
+    app.matters.fail("matter_party_add", { kind: "storage" });
+    await user.type(box(/^Téléphone/), "0102030405{Enter}");
+    await within_().findByRole("alert");
+    await waitFor(() => expect(within_().getByRole("button", { name: "Changer" })).toHaveFocus());
+
+    await user.click(radio("Société"));
+    await user.click(radio("Personne"));
+    await user.click(within_().getByRole("button", { name: "Changer" }));
+    await user.type(ownerBox("Personne"), "Paul");
+    await user.click(within_().getByRole("button", { name: "Nouvelle personne" }));
+    expect(box("Nom")).toHaveValue("Paul");
+    for (const name of [/^Prénom/, /^Courriel/, /^Téléphone/]) expect(box(name)).toHaveValue("");
+    await submit(user, "Ajouter");
+    await closed();
+    expect(app.contacts.of("person_create")[1]?.input).toEqual({ last_name: "Paul", contact_points: [] });
+  });
+
+  it("leaves nothing of a created company either", async () => {
+    const { user } = await openAdd();
+    await user.click(radio("Société"));
+    await user.click(within_().getByRole("button", { name: "Nouvelle société" }));
+    await user.type(box("Nom"), "Epsilon");
+    await user.type(box(/^SIREN/), "732829320");
+    await chooseRole(user, "Défendeur");
+    app.matters.fail("matter_party_add", { kind: "storage" });
+    await submit(user, "Ajouter");
+    await within_().findByRole("alert");
+    await user.click(within_().getByRole("button", { name: "Changer" }));
+    await user.click(within_().getByRole("button", { name: "Nouvelle société" }));
+    expect(box("Nom")).toHaveValue("");
+    expect(box(/^SIREN/)).toHaveValue("");
+  });
+
+  it("is not created while the party is invalid", async () => {
+    const { user } = await openAdd();
+    await newPerson(user);
+    await chooseRole(user, "Défendeur");
+    await user.click(box(/^Juridiction/));
+    await user.paste("a".repeat(201));
+    await submit(user, "Ajouter");
+    await waitFor(() => expect(box(/^Juridiction/)).toHaveAttribute("aria-invalid", "true"));
+    expect(app.contacts.of("person_create")).toEqual([]);
+    expect(sent("matter_party_add")).toEqual([]);
+  });
+
   it("puts the refusal of the contact on its field, and adds no party", async () => {
     const { user } = await openAdd();
     await newPerson(user);
@@ -372,10 +424,13 @@ describe("editing", () => {
     const { user } = await openEdit("Marc Adam");
     await user.type(box(/^Juridiction/), " (bis)");
     app.matters.changeParty("adam", { chamber: "3e chambre" });
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
     await act(() => events.entityChanged.emit({ entity: "matter_party", ids: ["adam"], source: "mcp" }));
     await submit(user);
 
     expect(await within_().findByRole("alert")).toHaveTextContent("modifié");
+    // The banner is brought into view once the focus has moved, so that the reason shows in a low window.
+    await waitFor(() => expect(scrolled.mock.contexts.at(-1)).toContainElement(within_().getByRole("alert")));
     expect(box(/^Juridiction/)).toHaveValue("Tribunal judiciaire de Nantes");
     expect(box(/^Chambre/)).toHaveValue("3e chambre");
     await waitFor(() => expect(roleBox()).toHaveFocus());

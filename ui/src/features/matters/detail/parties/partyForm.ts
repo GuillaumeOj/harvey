@@ -39,6 +39,8 @@ export type PartyValues = z.infer<typeof base>;
 export const creatingOf = ({ kind, creating_person, creating_company }: PartyValues): ContactEntity | null =>
   (kind === "person" && creating_person) || (kind === "company" && creating_company) ? kind : null;
 
+const TEXTS = ["court", "chamber", "case_number", "other_references"] as const;
+
 export const partySchema = base.superRefine((values, context) => {
   const issue = (path: PropertyKey[], message: string) => context.addIssue({ code: "custom", path, message });
   const creating = creatingOf(values);
@@ -52,6 +54,12 @@ export const partySchema = base.superRefine((values, context) => {
     issue([`${values.kind}_id`], "form.required");
   }
   if (values.role_id === "") issue(["role_id"], "form.required");
+  // Checked before anything is sent: a contact must not be created for a party that cannot be saved. Counted as the
+  // server does, in characters of the trimmed text.
+  for (const name of [...TEXTS, ...(values.kind === "free" ? (["free_name"] as const) : [])]) {
+    const max = name === "other_references" ? REFERENCES_MAX : PARTY_TEXT_MAX;
+    if ([...values[name].trim()].length > max) issue([name], "validation.party.too_long");
+  }
 });
 
 const choiceOf = (party: MatterParty | null, kind: ContactEntity): ContactChoice | null => {
@@ -88,8 +96,6 @@ export function ownerOf(values: PartyValues, contact: ContactChoice | null): Sen
   const { id } = contact as ContactChoice;
   return values.kind === "person" ? { person_id: id } : { company_id: id };
 }
-
-const TEXTS = ["court", "chamber", "case_number", "other_references"] as const;
 
 /** What `matter_party_add` gets: the empty texts left out. */
 export function partyInput(values: PartyValues, owner: SentOwner): MatterPartyCreate_Deserialize {

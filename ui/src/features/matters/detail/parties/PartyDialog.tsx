@@ -1,7 +1,7 @@
 /** The one dialog of a party, to add and to edit (matters-ux.md §8). */
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useController, useForm, useFormContext, useWatch } from "react-hook-form";
 import type { PartyKind } from "@/bindings";
 import { RichTextEditor } from "@/components/editor/RichTextEditor";
@@ -23,8 +23,20 @@ import { appErrorOf, formatAppError } from "@/lib/errors";
 import { IpcError } from "@/lib/ipc";
 import { useRefList } from "@/lib/reference/useRefList";
 import { ChosenContact, type ContactChoice, ContactSearch, NewContactHeading } from "../../../contacts/ContactPicker";
-import { CompanyFields, companyDraft, companyInput, companySchema } from "../../../contacts/create/NewCompanyModal";
-import { PersonFields, personDraft, personInput, personSchema } from "../../../contacts/create/NewPersonModal";
+import {
+  CompanyFields,
+  companyDraft,
+  companyInput,
+  companySchema,
+  EMPTY_COMPANY,
+} from "../../../contacts/create/NewCompanyModal";
+import {
+  EMPTY_PERSON,
+  PersonFields,
+  personDraft,
+  personInput,
+  personSchema,
+} from "../../../contacts/create/NewPersonModal";
 import { onFormField } from "../../../contacts/create/submit";
 import { useDuplicateAdvice } from "../../../contacts/create/useDuplicateAdvice";
 import { isStale } from "../../../contacts/errors";
@@ -128,6 +140,14 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
   const contactKind: ContactEntity | null = kind === "free" ? null : kind;
   const chosen = contactKind && values[`${contactKind}_id`];
 
+  const noticeRef = useRef<HTMLDivElement>(null);
+  /** At the top of a body that may be scrolled down: brought into view as it appears. */
+  const showNotice = () => noticeRef.current?.scrollIntoView({ block: "nearest" });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new notice, not each render.
+  useLayoutEffect(() => {
+    showNotice();
+  }, [notice]);
+
   /** Set by a switch of kind: the focus stays on the radios, whatever the other kind shows. */
   const switched = useRef(false);
   useEffect(
@@ -153,6 +173,13 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
     form.clearErrors();
     form.setValue(`${of}_id`, choice, { shouldDirty: true });
     form.setValue(`creating_${of}`, isNew, { shouldDirty: true });
+  };
+  /** Once created, a contact leaves nothing behind for the next one. */
+  const emptyDraft = (of: ContactEntity) => {
+    if (of === "person") form.setValue("new_person", EMPTY_PERSON);
+    else form.setValue("new_company", EMPTY_COMPANY);
+    prefilled.current[of] = "";
+    setSearchText((last) => ({ ...last, [of]: "" }));
   };
   const startNew = (of: ContactEntity) => {
     const name = of === "person" ? "new_person.last_name" : "new_company.name";
@@ -197,6 +224,7 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
       contact = created;
       // Chosen from now on: a second try creates no second one.
       show(toCreate, created);
+      emptyDraft(toCreate);
     }
     const owner = ownerOf(sent, contact);
     let id: string;
@@ -214,6 +242,7 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
       if (base && isStale(error) && !fresh) reason = new IpcError({ kind: "conflict", key: "party.deleted_elsewhere" });
       const failure = appErrorOf(reason);
       if (failure?.kind === "conflict" && failure.key === "party.deleted_elsewhere") setDeleted(true);
+      let refusedField = false;
       if (fresh) {
         // Every field shows the stored values again (spec 26); a contact just created stays chosen.
         setBase(fresh);
@@ -225,12 +254,19 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
       } else if (!created) {
         throw reason;
       } else {
-        mapAppErrorToForm(reason, form);
+        refusedField = mapAppErrorToForm(reason, form);
       }
       const said = formatAppError(reason);
       setNotice(created ? `${t("matters.party.contact_created", { name: created.name })} ${said}` : said);
-      // After the unlock; a field with the error already has the focus.
-      if (fresh) setTimeout(() => form.setFocus("role_id"), 0);
+      // After the unlock. A refused field already has the focus; else the field typed in may have gone with the new
+      // contact, whose « Changer » takes it. The focus scrolls: the notice is brought back into view.
+      const target = fresh ? "role_id" : created && !refusedField ? (`${created.kind}_id` as const) : null;
+      if (target) {
+        setTimeout(() => {
+          form.setFocus(target);
+          showNotice();
+        }, 0);
+      }
       throw new ShownError();
     }
     announce(t(base ? "matters.party.saved" : "matters.party.added"));
@@ -268,7 +304,11 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
       form={form}
       onOpenChange={(next) => !next && onClose()}
     >
-      {notice !== null && <FormBanner message={notice} />}
+      {notice !== null && (
+        <div ref={noticeRef}>
+          <FormBanner message={notice} />
+        </div>
+      )}
       <RadioGroupField
         name="kind"
         label={t("matters.party.kind")}
@@ -317,7 +357,11 @@ export function PartyDialog({ open, matterId, party, onClose, onDone }: PartyDia
           autoFocus={!switched.current}
           text={searchText[contactKind]}
           onTextChange={(text) => setSearchText((last) => ({ ...last, [contactKind]: text }))}
-          onChoose={(choice) => show(choice.kind, choice)}
+          onChoose={(choice) => {
+            show(choice.kind, choice);
+            // The field typed in has gone: on to the next one. After the list has closed.
+            setTimeout(() => form.setFocus("role_id"), 0);
+          }}
           onCreate={startNew}
         />
       )}
