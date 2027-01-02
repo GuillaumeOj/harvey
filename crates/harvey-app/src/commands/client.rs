@@ -5,7 +5,8 @@
 //! The commands belong to the main window (`capabilities/main.json`).
 
 use harvey_core::contacts::{
-    Client, ClientArchiveOptions, ClientCreate, ClientListFilter, ClientPage, ClientPatch,
+    Client, ClientArchiveOptions, ClientArchived, ClientCreate, ClientListFilter, ClientPage,
+    ClientPatch,
 };
 use harvey_core::{Id, UtcInstant};
 use tauri::State;
@@ -56,25 +57,32 @@ pub async fn client_update(
         .await?)
 }
 
-/// Archives the client or prospect `id`; with `archive_open_matters`, its open matters too.
+/// Archives the client or prospect `id`; with `archive_open_matters`, its open matters too, whose ids it returns.
 #[tauri::command]
 #[specta::specta]
 pub async fn client_archive(
     startup: State<'_, Startup>,
     id: Id,
     archive_open_matters: bool,
-) -> Result<Client, AppError> {
+) -> Result<ClientArchived, AppError> {
     let options = ClientArchiveOptions {
         archive_open_matters,
     };
     Ok(service(&startup).await?.client_archive(id, options).await?)
 }
 
-/// Restores the archived client or prospect `id`.
+/// Restores the archived client or prospect `id` and the matters `matter_ids` of it, all or nothing.
 #[tauri::command]
 #[specta::specta]
-pub async fn client_restore(startup: State<'_, Startup>, id: Id) -> Result<Client, AppError> {
-    Ok(service(&startup).await?.client_restore(id).await?)
+pub async fn client_restore(
+    startup: State<'_, Startup>,
+    id: Id,
+    matter_ids: Vec<Id>,
+) -> Result<Client, AppError> {
+    Ok(service(&startup)
+        .await?
+        .client_restore(id, &matter_ids)
+        .await?)
 }
 
 /// Hard-deletes the client or prospect `id`, which no other data may reference. Its person or company stays.
@@ -161,8 +169,11 @@ mod tests {
         let archived = client_archive(f.startup(), created.id, false)
             .await
             .unwrap();
-        assert!(archived.archived_at.is_some());
-        let restored = client_restore(f.startup(), created.id).await.unwrap();
+        assert!(archived.client.archived_at.is_some());
+        assert!(archived.matter_ids.is_empty());
+        let restored = client_restore(f.startup(), created.id, Vec::new())
+            .await
+            .unwrap();
         assert!(restored.archived_at.is_none());
 
         client_delete(f.startup(), created.id).await.unwrap();
@@ -257,15 +268,34 @@ mod tests {
                 .archived_at
         };
 
-        client_archive(f.startup(), client_id, false).await.unwrap();
+        let plain = client_archive(f.startup(), client_id, false).await.unwrap();
+        assert!(plain.matter_ids.is_empty());
         assert!(archived_matter().await.is_none());
 
         let seen = f.events_for(&["client"]).await.len();
-        client_archive(f.startup(), client_id, true).await.unwrap();
+        let archived = client_archive(f.startup(), client_id, true).await.unwrap();
+        assert_eq!(archived.matter_ids, [matter.id]);
         assert!(archived_matter().await.is_some());
         let events = f.events_after(seen, &["matter"]).await;
         let event = events.iter().find(|e| e.entity == "matter").unwrap();
         assert_eq!(event.ids, [matter.id.to_string()]);
+
+        let unknown = client_restore(f.startup(), client_id, vec![matter.id, Id::new()]).await;
+        assert_eq!(
+            unknown.err(),
+            Some(AppError::from(CoreError::NotFound { entity: "matter" }))
+        );
+        assert!(archived_matter().await.is_some());
+        let seen = f.events_for(&["matter"]).await.len();
+        let restored = client_restore(f.startup(), client_id, archived.matter_ids)
+            .await
+            .unwrap();
+        assert!(restored.archived_at.is_none());
+        assert!(archived_matter().await.is_none());
+        let events = f.events_after(seen, &["client", "matter"]).await;
+        let ids = |entity: &str| &events.iter().find(|e| e.entity == entity).unwrap().ids;
+        assert_eq!(*ids("client"), [client_id.to_string()]);
+        assert_eq!(*ids("matter"), [matter.id.to_string()]);
     }
 
     #[tokio::test]

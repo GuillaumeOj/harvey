@@ -643,7 +643,7 @@ All commands typed with `specta`; bindings generated into `ui/src/bindings.ts`; 
 
 | Domain | Commands |
 | --- | --- |
-| Contacts | `person_list/get/create/update/archive/restore/delete`, `company_*` (same), `affiliation_create/update/delete`, `client_list/get/create/update/archive/restore/delete` (`client_archive(id, archive_open_matters)`, FR-08), `prospect_convert`, `contact_find_duplicates(draft)` (#60): the records that may be the one being created, read-only, main window only |
+| Contacts | `person_list/get/create/update/archive/restore/delete`, `company_*` (same), `affiliation_create/update/delete`, `client_list/get/create/update/archive/restore/delete` (`client_archive(id, archive_open_matters)` returns the client and the ids of the matters it archived, `client_restore(id, matter_ids)` restores the client and those matters in one transaction, FR-08), `prospect_convert`, `contact_find_duplicates(draft)` (#60): the records that may be the one being created, read-only, main window only |
 | Reference | `ref_list(list)`, `ref_create/update/reorder/deactivate/delete` |
 | Mentions | `mention_resolve(targets)` (#51): the current label of each `@` mention (`present`, `deleted`, `unknown`), at most 1 000 targets, read-only, main window only |
 | Numbering | `numbering_get(target)`, `numbering_update`, `numbering_preview`, `numbering_set_next` |

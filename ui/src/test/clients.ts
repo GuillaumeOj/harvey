@@ -172,7 +172,7 @@ export class FakeClients {
       this.records.delete(record.id);
       return null;
     }
-    if (cmd === "client_archive") return this.change(record.id, { archived_at: STAMP });
+    if (cmd === "client_archive") return { client: this.change(record.id, { archived_at: STAMP }), matter_ids: [] };
     if (cmd === "client_restore") return this.change(record.id, { archived_at: null });
     if (cmd === "prospect_convert") return this.convert(record, args);
     if (cmd !== "client_update") throw new Error(`unexpected command ${cmd}`);

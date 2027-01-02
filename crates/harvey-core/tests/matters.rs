@@ -757,7 +757,8 @@ async fn a_client_archives_its_open_matters_when_asked() {
     *recorder.refused.lock().unwrap() = None;
 
     let archived = contacts.client_archive(client.id, CASCADE).await.unwrap();
-    assert!(archived.archived_at.is_some());
+    assert!(archived.client.archived_at.is_some());
+    assert_eq!(archived.matter_ids, [first.id, second.id]);
     assert_eq!(recorder.take(), [first.id, second.id]);
     assert!(f.is_archived(&first).await && f.is_archived(&second).await);
     for untouched in [&closed, &gone, &foreign] {
@@ -772,8 +773,9 @@ async fn a_client_archives_its_open_matters_when_asked() {
 
     // Again: nothing left to do. Then the matters stay archived when the client is restored.
     let again = contacts.client_archive(client.id, CASCADE).await.unwrap();
-    assert_eq!(again, archived);
-    contacts.client_restore(client.id).await.unwrap();
+    assert_eq!(again.client, archived.client);
+    assert!(again.matter_ids.is_empty());
+    contacts.client_restore(client.id, &[]).await.unwrap();
     assert!(f.is_archived(&first).await);
     assert!(recorder.take().is_empty());
 }
@@ -787,16 +789,91 @@ async fn the_cascade_of_an_archived_client_archives_what_is_left() {
     let plain = ClientArchiveOptions::default();
     assert!(!plain.archive_open_matters);
     let archived = f.svc.client_archive(client.id, plain).await.unwrap();
+    assert!(archived.matter_ids.is_empty());
     assert!(!f.is_archived(&matter).await, "not asked");
     assert_eq!(f.logged(skip).await, ["client archive"]);
 
     // The client itself is not written again.
     let again = f.svc.client_archive(client.id, CASCADE).await.unwrap();
-    assert_eq!(again, archived);
+    assert_eq!(again.client, archived.client);
+    assert_eq!(again.matter_ids, [matter.id]);
     assert!(f.is_archived(&matter).await);
     assert_eq!(f.logged(skip).await, ["client archive", "matter archive"]);
     let unknown = f.svc.client_archive(Id::new(), CASCADE).await;
     assert_eq!(unknown.unwrap_err(), NO_CLIENT);
+}
+
+/// A client archived with its two open matters, and another client's archived matter.
+async fn archived_with_matters(f: &Fixture) -> (Client, [Matter; 2], Matter) {
+    let client = f.dupont().await;
+    let other = f.client("Paul", "Martin", json!({})).await;
+    let first = f.create(&client, json!({})).await.unwrap();
+    let second = f.create(&client, json!({})).await.unwrap();
+    let foreign = f.create(&other, json!({})).await.unwrap();
+    let foreign = f.matters().archive(foreign.id).await.unwrap();
+    let archived = f.svc.client_archive(client.id, CASCADE).await.unwrap();
+    assert_eq!(archived.matter_ids, [first.id, second.id]);
+    (archived.client, [first, second], foreign)
+}
+
+#[tokio::test]
+async fn a_client_restore_takes_the_given_matters() {
+    let f = Fixture::seeded().await;
+    let (client, [first, second], _) = archived_with_matters(&f).await;
+    let skip = f.log().await.len();
+
+    let ids = [first.id, first.id];
+    let restored = f.svc.client_restore(client.id, &ids).await.unwrap();
+    assert_eq!(restored.archived_at, None);
+    assert!(!f.is_archived(&first).await);
+    assert!(f.is_archived(&second).await, "not given");
+    assert_eq!(f.logged(skip).await, ["client restore", "matter restore"]);
+
+    // A live client and a live matter are not written; the archived matter still is.
+    let ids = [first.id, second.id];
+    let again = f.svc.client_restore(client.id, &ids).await.unwrap();
+    assert_eq!(again, restored);
+    assert!(!f.is_archived(&second).await);
+    let all = ["client restore", "matter restore", "matter restore"];
+    assert_eq!(f.logged(skip).await, all);
+    assert_eq!(f.log().await.last().unwrap().id, second.id.to_string());
+
+    assert_eq!(
+        f.svc.client_restore(client.id, &ids).await.unwrap(),
+        restored
+    );
+    assert_eq!(f.logged(skip).await, all);
+}
+
+#[tokio::test]
+async fn a_refused_client_restore_writes_nothing() {
+    let f = Fixture::seeded().await;
+    let (client, [first, second], foreign) = archived_with_matters(&f).await;
+    let skip = f.log().await.len();
+
+    for wrong in [Id::new(), foreign.id] {
+        let ids = [first.id, wrong];
+        let refused = f.svc.client_restore(client.id, &ids).await;
+        assert_eq!(refused.unwrap_err(), NO_MATTER);
+    }
+    let unknown = f.svc.client_restore(Id::new(), &[first.id]).await;
+    assert_eq!(unknown.unwrap_err(), NO_CLIENT);
+
+    // A write that fails on the second matter rolls back the client and the first one.
+    let trigger = format!(
+        "CREATE TRIGGER refuse BEFORE UPDATE ON matter WHEN old.id = '{}' \
+         BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        second.id
+    );
+    f.exec(trigger.leak(), &[]).await;
+    let ids = [first.id, second.id];
+    assert!(f.svc.client_restore(client.id, &ids).await.is_err());
+
+    assert!(f.svc.client_get(client.id).await.unwrap() == client);
+    assert!(f.is_archived(&first).await);
+    assert!(f.is_archived(&second).await);
+    assert!(f.is_archived(&foreign).await);
+    assert_eq!(f.log().await.len(), skip);
 }
 
 // --- list ---------------------------------------------------------------------------------------------------------
