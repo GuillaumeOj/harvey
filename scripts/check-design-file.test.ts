@@ -18,6 +18,7 @@ const PAGES = [
   "Dashboard",
   "Clients",
   "Prospects",
+  "Matters",
   "People",
   "Companies",
   "Links",

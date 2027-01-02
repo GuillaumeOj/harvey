@@ -21,7 +21,7 @@ const GROUPS: readonly { name?: string; screen?: true; pages: readonly string[] 
   {
     name: "Main window",
     screen: true,
-    pages: ["App shell", "Dashboard", "Clients", "Prospects", "People", "Companies", "Links"],
+    pages: ["App shell", "Dashboard", "Clients", "Prospects", "Matters", "People", "Companies", "Links"],
   },
   {
     name: "Editor",
@@ -75,6 +75,7 @@ const SECTIONS: Readonly<Record<string, readonly string[]>> = {
   Onboarding: ["Onboarding /"],
   "Records and combobox": ["Record /", "Combobox"],
   "Clients and prospects": ["Client /"],
+  Matters: ["Matter /"],
 };
 
 export interface Layer {

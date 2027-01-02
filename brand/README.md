@@ -14,6 +14,7 @@ How the figcraft file is organised, and where new screens and components go: [do
 | `build-tokens.ts` | Validates `tokens.json` and generates the files below. |
 | `generated/tokens.css` | CSS variables + shadcn/ui aliases. Light on `:root`; dark via `prefers-color-scheme` or `[data-theme="dark"]`. Also carries the text styles as `--texte-<style>-*` variables. |
 | `generated/HarveyTokens.swift` | SwiftUI constants for the widget; colours resolve to light/dark from the current appearance. |
+| `glyphs/matter.svg` | Custom icon for a matter (SPEC §8.1): Lucide's `folder` with a pair of scales, drawn on the Lucide grid (24, stroke 2, round caps). `folder-open` stays for folders on disk. |
 | `empty-states/*.svg` | Empty-state illustrations; see `empty-states/README.md`. |
 
 ## Changing a token
