@@ -6,7 +6,7 @@ import type { FieldAutosaveConfig, FieldDefinitions } from "../../contacts/autos
 import { dateText, dateValue, isBadDate } from "../../contacts/dateText";
 import type { Client } from "../../contacts/keys";
 import { saveFields } from "../../contacts/saveFields";
-import { clientRef, explainMissing } from "../writes";
+import { clientRef } from "../writes";
 
 export const CLIENT_FIELD_LABELS = {
   prospect_status_id: "clients.field.status",
@@ -51,10 +51,10 @@ const REFERENCES = ["prospect_status_id", "client_status_id", "expected_area_id"
 
 export function saveClientFields(client: QueryClient, id: string): FieldAutosaveConfig<Client, ClientField>["save"] {
   // The keys are those of the patch, and `""` clears.
-  const save = saveFields<"client", ClientField>(client, clientRef(id), (values) => values as ClientPatch_Deserialize);
-  return (values, guard) =>
-    save(values, guard).catch(async (error) => {
-      const chosen = REFERENCES.find((field) => values[field]);
-      throw chosen ? await explainMissing(client, id, chosen, error) : error;
-    });
+  return saveFields<"client", ClientField>(
+    client,
+    clientRef(id),
+    (values) => values as ClientPatch_Deserialize,
+    REFERENCES,
+  );
 }

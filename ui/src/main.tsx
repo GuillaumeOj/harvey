@@ -11,6 +11,7 @@ import { createQueryClient } from "@/lib/query/client";
 // In the order of the « + » menu.
 import "@/features/clients";
 import "@/features/contacts";
+import "@/features/matters";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { StartupGate } from "@/startup/StartupGate";
 import "@/styles/app.css";

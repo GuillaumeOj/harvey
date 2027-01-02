@@ -7,7 +7,15 @@ import { teardownTauriMocks } from "@/test/tauri";
 import { resetGone } from "./gone";
 import { detailKey } from "./keys";
 import { PAGE_SIZE, useCompany, useCompanyList, usePerson, usePersonCount, usePersonList } from "./queries";
-import { archiveRecord, createRecord, deleteRecord, restoreRecord, useCreateRecord, useRecordWrites } from "./writes";
+import {
+  archiveRecord,
+  createRecord,
+  deleteRecord,
+  restoreRecord,
+  useCreateRecord,
+  useDeleteRecord,
+  useRecordWrites,
+} from "./writes";
 
 let server: FakeContacts;
 let client: QueryClient;
@@ -129,11 +137,11 @@ describe("records", () => {
   });
 
   it("does not turn the shown page into « deleted » before it goes, then reads not_found on return", async () => {
-    const view = render(() => ({ record: usePerson("p1"), writes: useRecordWrites("person", "p1") }));
+    const view = render(() => ({ record: usePerson("p1"), remove: useDeleteRecord("person", "p1") }));
     const release = server.hold("person_delete");
     let removed!: Promise<void>;
     act(() => {
-      removed = view.result.current.writes.remove();
+      removed = view.result.current.remove();
     });
     await waitFor(() => expect(server.of("person_delete")).toHaveLength(1));
     // The `entity_changed` of the delete may come before its answer.

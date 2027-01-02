@@ -21,9 +21,9 @@ import { teardownTauriMocks, unmount } from "@/test/tauri";
 import { companyFields, saveCompanyFields } from "../companyFields";
 import { resetGone } from "../gone";
 import { type Company, detailKey, type Person } from "../keys";
-import { notesAdapter } from "../notes";
 import { personFields, savePersonFields } from "../personFields";
 import { useCompany, usePerson } from "../queries";
+import { richTextAdapter } from "../richText";
 import { deleteRecord, reload, writeRecord } from "../writes";
 import { fieldAutosaveCount, resetFieldAutosaves } from "./fieldAutosave";
 import { useFieldAutosave } from "./useFieldAutosave";
@@ -222,7 +222,7 @@ describe("saving", () => {
 
 describe("notes and fields of one record", () => {
   const session = () => {
-    const adapter = notesAdapter(client, { entity: "person", id: "p1" });
+    const adapter = richTextAdapter(client, { entity: "person", id: "p1" });
     return new AutosaveSession(adapter.recordKey, null, stored().updated_at, {
       save: adapter.save,
       fetchLatest: adapter.fetchLatest,

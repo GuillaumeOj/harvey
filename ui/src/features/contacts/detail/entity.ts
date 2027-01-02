@@ -2,7 +2,7 @@
 import type { NavId } from "@/app/nav";
 import type { ClientStage } from "@/bindings";
 import type { MessageKey } from "@/i18n";
-import type { ContactEntity, RecordEntity } from "../keys";
+import type { ContactEntity, DeletableEntity } from "../keys";
 
 export const ENTITY = {
   person: { other: "company", page: "/personnes/$id", affiliations: "contacts.group.companies" },
@@ -59,7 +59,7 @@ export const RECORD = {
 } as const satisfies Record<
   RecordKind,
   {
-    entity: RecordEntity;
+    entity: DeletableEntity;
     /** In the sidebar, the breadcrumb and the window title. */
     section: NavId;
     list: string;

@@ -1,26 +1,30 @@
-/** The commands of persons, companies and clients under one shape. */
+/** The commands of persons, companies, clients and matters under one shape. */
 import type {
   ClientCreate_Deserialize,
   ClientPatch_Deserialize,
   CompanyCreate_Deserialize,
   CompanyPatch_Deserialize,
+  MatterCreate_Deserialize,
+  MatterPatch_Deserialize,
   PersonCreate_Deserialize,
   PersonPatch_Deserialize,
 } from "@/bindings";
 import { unwrapRecord } from "@/lib/databaseReplaced";
 import { commands } from "@/lib/ipc";
-import type { RecordEntity, Records } from "./keys";
+import type { DeletableEntity, RecordEntity, Records } from "./keys";
 
 export type Patches = {
   person: PersonPatch_Deserialize;
   company: CompanyPatch_Deserialize;
   client: ClientPatch_Deserialize;
+  matter: MatterPatch_Deserialize;
 };
 
 export type Creates = {
   person: PersonCreate_Deserialize;
   company: CompanyCreate_Deserialize;
   client: ClientCreate_Deserialize;
+  matter: MatterCreate_Deserialize;
 };
 
 type Api<E extends RecordEntity> = {
@@ -29,7 +33,6 @@ type Api<E extends RecordEntity> = {
   update: (id: string, patch: Patches[E], expectedUpdatedAt: string) => Promise<Records[E]>;
   archive: (id: string) => Promise<Records[E]>;
   restore: (id: string) => Promise<Records[E]>;
-  remove: (id: string) => Promise<null>;
 };
 
 export const API: { [E in RecordEntity]: Api<E> } = {
@@ -39,7 +42,6 @@ export const API: { [E in RecordEntity]: Api<E> } = {
     update: (id, patch, expected) => unwrapRecord(commands.personUpdate(id, patch, expected)),
     archive: (id) => unwrapRecord(commands.personArchive(id)),
     restore: (id) => unwrapRecord(commands.personRestore(id)),
-    remove: (id) => unwrapRecord(commands.personDelete(id)),
   },
   company: {
     create: (input) => unwrapRecord(commands.companyCreate(input)),
@@ -47,7 +49,6 @@ export const API: { [E in RecordEntity]: Api<E> } = {
     update: (id, patch, expected) => unwrapRecord(commands.companyUpdate(id, patch, expected)),
     archive: (id) => unwrapRecord(commands.companyArchive(id)),
     restore: (id) => unwrapRecord(commands.companyRestore(id)),
-    remove: (id) => unwrapRecord(commands.companyDelete(id)),
   },
   client: {
     create: (input) => unwrapRecord(commands.clientCreate(input)),
@@ -55,6 +56,19 @@ export const API: { [E in RecordEntity]: Api<E> } = {
     update: (id, patch, expected) => unwrapRecord(commands.clientUpdate(id, patch, expected)),
     archive: async (id) => (await unwrapRecord(commands.clientArchive(id, false))).client,
     restore: (id) => unwrapRecord(commands.clientRestore(id, [])),
-    remove: (id) => unwrapRecord(commands.clientDelete(id)),
   },
+  matter: {
+    create: (input) => unwrapRecord(commands.matterCreate(input)),
+    get: (id) => unwrapRecord(commands.matterGet(id)),
+    update: (id, patch, expected) => unwrapRecord(commands.matterUpdate(id, patch, expected)),
+    archive: (id) => unwrapRecord(commands.matterArchive(id)),
+    restore: (id) => unwrapRecord(commands.matterRestore(id)),
+  },
+};
+
+/** The hard deletes. */
+export const REMOVE: Record<DeletableEntity, (id: string) => Promise<null>> = {
+  person: (id) => unwrapRecord(commands.personDelete(id)),
+  company: (id) => unwrapRecord(commands.companyDelete(id)),
+  client: (id) => unwrapRecord(commands.clientDelete(id)),
 };

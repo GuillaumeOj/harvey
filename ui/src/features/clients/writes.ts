@@ -4,53 +4,58 @@
  */
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import type { ClientPatch_Deserialize } from "@/bindings";
-import { API } from "../contacts/api";
+import type { ClientArchived_Serialize as ClientArchived, ClientPatch_Deserialize } from "@/bindings";
+import { unwrapRecord } from "@/lib/databaseReplaced";
+import { commands } from "@/lib/ipc";
 import { fieldsIdle } from "../contacts/autosave/fieldAutosave";
-import { isNotFound, isStale } from "../contacts/errors";
-import { isGone } from "../contacts/gone";
-import { type Client, detailKey, type RecordRef, scopeId } from "../contacts/keys";
-import { inRecordScope, referenceMissing, reload, store, useCreateRecord, useRecordWrites } from "../contacts/writes";
+import { type Client, detailKey, type Matter, type RecordRef, scopeId } from "../contacts/keys";
+import { inRecordScope, store, updateRecord, useCreateRecord, useDeleteRecord } from "../contacts/writes";
 
 export const clientRef = (id: string): RecordRef<"client"> => ({ entity: "client", id });
 
-/**
- * Saves a form (the billing dialog) against the version it was opened on. Sent once, never retried over a change made
- * elsewhere: a stale one reads the record again, so that the form shows the stored values, and rejects. A record
- * deleted by this window is left alone and resolves with `null`.
- */
-export function updateClient(
+/** `updateRecord` for a client. */
+export const updateClient = (
   client: QueryClient,
   id: string,
   patch: ClientPatch_Deserialize,
   expectedUpdatedAt: string,
-): Promise<Client | null> {
+): Promise<Client | null> => updateRecord(client, clientRef(id), patch, expectedUpdatedAt);
+
+/**
+ * The matters that a client's command archived or restored: its answer holds the client only. Those in the cache follow
+ * at once, then are read again with the lists.
+ */
+async function mattersMoved(client: QueryClient, ids: readonly string[], archivedAt: string | null): Promise<void> {
+  if (ids.length === 0) return;
+  const keys = ids.map((id) => detailKey({ entity: "matter", id }));
+  await Promise.all(keys.map((queryKey) => client.cancelQueries({ queryKey, exact: true })));
+  for (const queryKey of keys) {
+    client.setQueryData<Matter>(queryKey, (matter) => matter && { ...matter, archived_at: archivedAt });
+  }
+  // Not awaited: the write is done, and a read that fails says so where it shows.
+  void client.invalidateQueries({ queryKey: ["matter"] });
+}
+
+/** Archives a client and, when asked, its open matters. The answer names those: « Annuler » restores them. */
+export function archiveClient(client: QueryClient, id: string, archiveOpenMatters: boolean): Promise<ClientArchived> {
   const ref = clientRef(id);
   return inRecordScope(client, ref, async () => {
-    if (isGone(ref)) return null;
-    try {
-      const record = await API.client.update(id, patch, expectedUpdatedAt);
-      await store(client, ref, record);
-      return record;
-    } catch (error) {
-      if (isStale(error)) await reload(client, ref);
-      throw error;
-    }
+    const answer = await unwrapRecord(commands.clientArchive(id, archiveOpenMatters));
+    await store(client, ref, answer.client);
+    await mattersMoved(client, answer.matter_ids, answer.client.archived_at);
+    return answer;
   });
 }
 
-/**
- * What to say of a write refused with `error` that sent a value of a reference list in `field`. `not_found` does not say
- * what is gone: when the record is still there, it is the value, deleted from its list meanwhile.
- */
-export async function explainMissing(client: QueryClient, id: string, field: string, error: unknown): Promise<unknown> {
-  if (!isNotFound(error)) return error;
-  try {
-    await API.client.get(id);
-  } catch (unread) {
-    return unread;
-  }
-  return referenceMissing(client, field);
+/** Restores a client with the matters archived with it, all or nothing; without `matterIds`, the client alone. */
+export function restoreClient(client: QueryClient, id: string, matterIds: string[]): Promise<Client> {
+  const ref = clientRef(id);
+  return inRecordScope(client, ref, async () => {
+    const record = await unwrapRecord(commands.clientRestore(id, matterIds));
+    await store(client, ref, record);
+    await mattersMoved(client, matterIds, null);
+    return record;
+  });
 }
 
 /** The cached record once the writes already asked for have ended, for an action that must follow them. */
@@ -67,13 +72,15 @@ export const useCreateClient = () => useCreateRecord("client");
 /** Update, archive, restore and delete of one record, for its page. */
 export function useClientWrites(id: string) {
   const client = useQueryClient();
-  const writes = useRecordWrites("client", id);
+  const remove = useDeleteRecord("client", id);
   return useMemo(
     () => ({
-      ...writes,
+      archive: (archiveOpenMatters = false) => archiveClient(client, id, archiveOpenMatters),
+      restore: (matterIds: string[] = []) => restoreClient(client, id, matterIds),
+      remove,
       update: (patch: ClientPatch_Deserialize, expectedUpdatedAt: string) =>
         updateClient(client, id, patch, expectedUpdatedAt),
     }),
-    [client, id, writes],
+    [client, id, remove],
   );
 }

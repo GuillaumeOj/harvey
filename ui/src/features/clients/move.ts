@@ -12,9 +12,9 @@ import { revertFields } from "../contacts/autosave/fieldAutosave";
 import { retryStale } from "../contacts/errors";
 import { isGone } from "../contacts/gone";
 import { type Client, detailKey, scopeId } from "../contacts/keys";
-import { inRecordScope, reload, store } from "../contacts/writes";
+import { explainMissing, inRecordScope, reload, store } from "../contacts/writes";
 import { CLIENT_LISTS, type ClientRow } from "./queries";
-import { clientRef, explainMissing } from "./writes";
+import { clientRef } from "./writes";
 
 /** A prospect as the caller shows it: what a move is checked against. */
 export type MoveCard = {
@@ -160,7 +160,7 @@ export function moveProspect(
     // The status may be what is gone; a conversion to the default one names none.
     return {
       kind: "failed",
-      error: target?.id ? await explainMissing(client, card.id, "prospect_status_id", error) : error,
+      error: target?.id ? await explainMissing(client, clientRef(card.id), "prospect_status_id", error) : error,
     };
   };
 
