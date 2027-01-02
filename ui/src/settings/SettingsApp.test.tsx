@@ -152,6 +152,8 @@ describe("SettingsApp: navigation", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     renderSettings(<SettingsApp />);
     await screen.findByRole("textbox", { name: "Nom du cabinet" });
+    // The window reads everything again 100 ms after it starts to listen: that read is not the event's.
+    await act(() => vi.advanceTimersByTimeAsync(200));
     const before = calls.filter((c) => c === "settings_get").length;
     await act(async () => {
       await events.entityChanged.emit({ entity: "settings", ids: [], source: "app" });

@@ -75,6 +75,7 @@ notice, and the errors that a test provokes on purpose.
 | 1 | front | The guard with its own tests, the two stubs in `setup.ts`, the answers missing from the shared helpers of `ui/src/test/`, and the note in `ui/README.md` | – |
 | 2 | front | The tests of `ui/src/features/**`, `ui/src/app/**`, `ui/src/startup/**` | 1 |
 | 3 | back | The tests of `ui/src/settings/**`, `ui/src/components/**`, `ui/src/lib/**`, `ui/src/i18n/**`, `ui/src/styles/**`, `ui/spike/**`, `ui/playground/**`, `ui/e2e-pages/**`, `ui/scripts/**`, `ui/tests/**` | 1 |
+| 4 | front | Added after the rebase on `main`, which brought the matters UI (#540): its tests, and the `matter_get` answer that the `ui/src/app/**` tests lack | 2 |
 
 Tasks 2 and 3 run in parallel and share no file. A change that one of them needs in `ui/src/test/` goes through the lead.
 
