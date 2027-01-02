@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Turns on the Git LFS filter for this repository (see docs/dev-setup.md). Safe to run again.
 # Writes the repository's own config, which all its worktrees share; never the global one, and no git hook (the
-# upload on push is lefthook's `pre-push`), which is why this is not `git lfs install`.
+# upload on push is lefthook's `pre-push`). Not `git lfs install`: it does not write the absolute path of git-lfs.
 # Usage: scripts/setup-lfs.sh [--worktree]   (--worktree: this worktree only, to try the filter)
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

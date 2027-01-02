@@ -227,10 +227,10 @@ bun run --cwd e2e test
 
 ## Git LFS guard
 
-The PNGs under `.orchestrator/` are stored with Git LFS ([dev-setup.md](dev-setup.md#6-git-lfs)). A clone without the
-filter commits them as they are, without any error. The last step of `lint-docs`, `git lfs fsck --pointers HEAD`, fails
-on such a file and names it; [dev-setup.md](dev-setup.md#a-branch-with-raw-pngs) says how to fix the branch. No job
-downloads the images: `actions/checkout` leaves LFS off by default, so keep `lfs` unset in every checkout.
+The last step of `lint-docs`, `git lfs fsck --pointers HEAD`, fails when a PNG under `.orchestrator/` was committed as it
+is rather than as a [Git LFS](dev-setup.md#6-git-lfs) pointer, and names the file
+([how to fix the branch](dev-setup.md#a-branch-with-raw-pngs)). No job needs the images: keep `lfs` unset in every
+checkout.
 
 ## Coverage gate
 

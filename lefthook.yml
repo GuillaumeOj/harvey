@@ -72,7 +72,6 @@ pre-commit:
 
 pre-push:
   scripts:
-    # .lefthook/pre-push/git-lfs.sh: `git lfs pre-push`, with the remote's name and URL.
     "git-lfs.sh":
       runner: sh
       # The refs being pushed: git lfs reads them to find the objects to upload.
