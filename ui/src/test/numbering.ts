@@ -105,8 +105,6 @@ export function mockNumberingBackend() {
         return args.list === "practice_area" ? structuredClone(backend.areas) : [];
       case "settings_get":
         return { ...DEFAULT_SETTINGS, "ui.settings_section": backend.storedSection };
-      case "settings_update":
-        return null;
       // The other sections, when a test goes there.
       default:
         return defaultAnswer(cmd);

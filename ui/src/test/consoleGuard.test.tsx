@@ -5,6 +5,9 @@ import { useState } from "react";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reportConsoleProblems, watchConsoleError, watchJsdom } from "./consoleGuard";
 
+const environmentConsole = () =>
+  (globalThis as unknown as { jsdom: { virtualConsole: EventEmitter } }).jsdom.virtualConsole;
+
 // A second guard over a silent printer: the warnings provoked here stay out of the log.
 const original = console.error;
 const printed = vi.fn();
@@ -24,6 +27,18 @@ function Probe() {
   update = () => setCount((n) => n + 1);
   return <p>{count}</p>;
 }
+
+// The tests below wire their own listeners: only this one sees that the setup file wired the guard's.
+describe("console guard: setup", () => {
+  it("watches console.error and jsdom's virtual console", () => {
+    expect(original.name).toBe("guardedConsoleError");
+    expect(
+      environmentConsole()
+        .listeners("jsdomError")
+        .map(({ name }) => name),
+    ).toContain("keepNotImplemented");
+  });
+});
 
 describe("console guard: act", () => {
   it("reports an update outside act, names the component and still prints it", () => {
@@ -134,17 +149,17 @@ describe("console guard: jsdom « Not implemented »", () => {
     expect(reportConsoleProblems).toThrow("- Not implemented: Window's alert() method (×1)");
   });
 
-  /** The environment's own virtual console, without its printer: the message provoked here stays out of the log. */
+  /** Without the printers of the environment's virtual console: the message provoked here stays out of the log. */
   function silently(run: () => void) {
-    const { virtualConsole } = (globalThis as unknown as { jsdom: { virtualConsole: EventEmitter } }).jsdom;
-    const listeners = virtualConsole.listeners("jsdomError") as ((error: Error) => void)[];
-    virtualConsole.removeAllListeners("jsdomError");
-    watchJsdom(virtualConsole);
+    const virtualConsole = environmentConsole();
+    const printers = (virtualConsole.listeners("jsdomError") as ((error: Error) => void)[]).filter(
+      ({ name }) => name !== "keepNotImplemented",
+    );
+    for (const printer of printers) virtualConsole.off("jsdomError", printer);
     try {
       run();
     } finally {
-      virtualConsole.removeAllListeners("jsdomError");
-      for (const listener of listeners) virtualConsole.on("jsdomError", listener);
+      for (const printer of printers) virtualConsole.on("jsdomError", printer);
     }
   }
 

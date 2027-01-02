@@ -21,24 +21,25 @@ const KINDS = {
 };
 type Kind = keyof typeof KINDS;
 
-const reported: { kind: Kind; message: string }[] = [];
+const reported: Record<Kind, string[]> = { act: [], data: [], jsdom: [] };
 
 /** Wraps `console.error`: everything is still printed, the problems are also kept for the next report. */
 export function watchConsoleError(): void {
   // A plain assignment, not a spy: `vi.restoreAllMocks` leaves it, and restores a test's spy to it.
   const print = console.error;
-  console.error = (...args: unknown[]) => {
+  const guardedConsoleError = (...args: unknown[]) => {
     const [format, ...values] = args;
     if (typeof format === "string") {
       if (ACT_PROBLEMS.some((problem) => format.includes(problem))) {
         const message = format.replace(/%s/g, () => String(values.shift()));
-        reported.push({ kind: "act", message: message.split("\n", 1)[0] as string });
+        reported.act.push(message.split("\n", 1)[0] as string);
       } else if (format.includes(UNDEFINED_DATA)) {
-        reported.push({ kind: "data", message: format });
+        reported.data.push(format);
       }
     }
     print(...args);
   };
+  console.error = guardedConsoleError;
 }
 
 /** The part of jsdom's `VirtualConsole` the guard listens to. */
@@ -46,21 +47,20 @@ export interface JsdomConsole {
   on(event: "jsdomError", listener: (error: Error & { type?: string }) => void): unknown;
 }
 
+const keepNotImplemented = (error: Error & { type?: string }) => {
+  if (error.type === "not-implemented") reported.jsdom.push(error.message);
+};
+
 /** jsdom does not print through the `console` the tests see: it tells its virtual console, which forwards. */
 export function watchJsdom(virtualConsole: JsdomConsole): void {
-  virtualConsole.on("jsdomError", (error) => {
-    if (error.type === "not-implemented") reported.push({ kind: "jsdom", message: error.message });
-  });
+  virtualConsole.on("jsdomError", keepNotImplemented);
 }
 
 /** Throws with what has been reported since the last call, and forgets it. */
 export function reportConsoleProblems(): void {
-  const problems = reported.splice(0);
   const sections = (Object.keys(KINDS) as Kind[]).flatMap((kind) => {
     const counts = new Map<string, number>();
-    for (const problem of problems) {
-      if (problem.kind === kind) counts.set(problem.message, (counts.get(problem.message) ?? 0) + 1);
-    }
+    for (const message of reported[kind].splice(0)) counts.set(message, (counts.get(message) ?? 0) + 1);
     if (counts.size === 0) return [];
     const lines = [...counts].map(([message, count]) => `- ${message} (×${count})`);
     return [`${KINDS[kind]} (see ui/README.md, « Console messages that fail a test »):\n${lines.join("\n")}`];

@@ -1,6 +1,7 @@
 // What the app's pages call whatever they show, answered as a fresh install would. A test states only what it is about,
 // and leaves the rest to `defaultAnswer`. A command that is not here answers `undefined`: no catch-all, so that the
 // console guard still names the next missing one.
+import { beforeEach } from "vitest";
 import type {
   AboutInfo,
   BackupFile,
@@ -34,8 +35,12 @@ const settings = (): SettingsValues_Serialize => structuredClone(DEFAULT_SETTING
 const maintenance = (): MaintenanceState => ({ active: false, restart_required: false });
 const noValues = (): RefValue_Serialize[] => [];
 const nothing = () => null;
-// Made once: new timestamps at every read would re-render what shows the status, as Rust's do not.
+// Kept between the reads of a test: new timestamps at every read would re-render what shows the status, as Rust's do
+// not. Forgotten before the next one, which may have moved the clock.
 let healthy: BackupStatus | undefined;
+beforeEach(() => {
+  healthy = undefined;
+});
 const status = (): BackupStatus => {
   healthy ??= makeStatus();
   return structuredClone(healthy);
