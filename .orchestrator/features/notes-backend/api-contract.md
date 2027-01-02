@@ -13,7 +13,7 @@ generates the types into `ui/src/bindings.ts`, and may split one into `_Serializ
 | `note_update` | `id`, `patch: NotePatch`, `expected_updated_at` | `Note` |
 | `note_delete` | `id` | `null` |
 
-All return `Result<T, AppError>`. An unknown `id` is `not_found { entity: "note" }`. `expected_updated_at` is the
+All return `Result<T, AppError>`. An unknown `id` is `not_found`. `expected_updated_at` is the
 `base_updated_at` of the issue, under the name that every other command uses.
 
 ## Types
@@ -114,8 +114,10 @@ The title is trimmed. The merged note (stored + patch) is checked in this order;
 | `type_id` | newly chosen: active | `ref.inactive` |
 | `body` | a valid document | `rich_text.*` |
 
-- An unknown owner or type is `not_found` with `client`, `matter` or `ref_value`; so is a `client_id` or a `matter_id` that is not
-  an id, since both are texts (`""` detaches).
+- An unknown owner or type is `not_found`; so is a `client_id` or a `matter_id` that is not an id, since both are texts (`""`
+  detaches).
+- Over IPC, `not_found` carries no entity (`AppError` in `ui/src/bindings.ts`): the UI reads the note, its owners and its type
+  again to know which one is gone. Inside the core, `CoreError::NotFound` names it: `note`, `client`, `matter` or `ref_value`.
 - To move a note to a matter of another client, change or clear `client_id` in the same patch.
 - A live matter of an archived client takes notes, as long as the note does not name the client.
 - List: `limit` out of 1 to 500 is `{ field: "limit", key: "note.limit_invalid" }`. A range that ends before it starts is empty.
