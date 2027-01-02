@@ -117,3 +117,6 @@ These masters are near duplicates, to merge one day:
 - `Control / Text field` and `Control / Input`
 - `Tooltip` and `Tooltip / Multiline`
 - `Radio / Card` and `Onboarding / Preset row`
+- `Control / Segmented` and `Control / Segmented text`: the kit has one segment style, `corps` with 8 px on each side
+
+Frames drawn before #73 still show `folder-open` for « Dossiers » in the sidebar: replace it with `Icon / matter`.
