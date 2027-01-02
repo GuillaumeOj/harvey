@@ -65,7 +65,8 @@ export async function summarySaved(matterId: string, lastText: string): Promise<
 
 /** The whole text on screen, white space made uniform: to compare with the `text` of `longNote()`. */
 export async function summaryText(): Promise<string> {
-  await shown(SUMMARY_EDITOR);
+  // Drawing 50 pages keeps the window busy for a while.
+  await shown(SUMMARY_EDITOR, SLOW_MS);
   // Not `getText`, which the driver answers with `textContent`: nothing would part two blocks.
   return uniform(await $(SUMMARY_EDITOR).getProperty("innerText").then(String));
 }

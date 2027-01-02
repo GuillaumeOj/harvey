@@ -34,6 +34,18 @@ export interface Note {
 /** Any white space, a line break or a no-break space, as one space: an editor and its HTML do not keep the same. */
 export const uniform = (text: string): string => text.replace(/\s+/g, " ").trim();
 
+/** What is shown of each text on both sides of a difference. */
+const AROUND = 40;
+
+/** Where `actual` stops being `expected`, with the words around: `null` when they are the same. For a long text. */
+export function firstDifference(actual: string, expected: string): string | null {
+  if (actual === expected) return null;
+  let at = 0;
+  while (at < actual.length && actual[at] === expected[at]) at += 1;
+  const around = (text: string) => JSON.stringify(text.slice(Math.max(0, at - AROUND), at + AROUND));
+  return `at character ${at} (${actual.length} instead of ${expected.length} in all): ${around(actual)} instead of ${around(expected)}`;
+}
+
 const escaped = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 function textOf(inline: Inline): string {
