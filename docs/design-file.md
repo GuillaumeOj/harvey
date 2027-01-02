@@ -17,6 +17,7 @@ A group is a divider: an empty page named `--- <Group>`.
 | | Dashboard | Cards, widgets, page states, onboarding reminder |
 | | Clients | Clients: list, create. The client and prospect page: tabs, billing profile, archive and delete |
 | | Prospects | Prospects: table, kanban, drag and drop to convert, create |
+| | Matters | Matters: table and filters, creation, matter page, reference, summary, parties, glyph |
 | | People | Persons: list, page, contact points, affiliations, create, archive and delete |
 | | Companies | Companies: the same, plus identifiers and head office |
 | | Links | External links and the error toast |
@@ -72,6 +73,7 @@ The start of a master's name decides its section. When you add a prefix, add it 
 | Onboarding | `Onboarding /` |
 | Records and combobox | `Record /`, `Combobox` |
 | Clients and prospects | `Client /` |
+| Matters | `Matter /` |
 
 ## Check
 
