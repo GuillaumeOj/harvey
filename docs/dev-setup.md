@@ -336,6 +336,7 @@ worktrees:
 
 ```sh
 brew install git-lfs
+bunx lefthook install   # first: with no `pre-push` hook, git-lfs adds hooks of its own
 scripts/setup-lfs.sh
 git lfs pull   # in each worktree where images were checked out before this, as text
 ```
@@ -354,11 +355,9 @@ server, when:
 
 In each case, send them with `git lfs push origin <branch>`.
 
-With no `pre-push` hook yet, the first run of the filter makes git-lfs add hooks of its own: `pre-push`, which
-`bunx lefthook install` renames to `pre-push.old`, and `post-checkout`, `post-commit` and `post-merge`, which are for
-file locking and unused here. Those three stop with an error where `git-lfs` is not in `PATH` (an app started from the
-Finder), so that `git switch` and `git worktree add` report a failure: delete them from `.git/hooks` if you have them.
-With lefthook's `pre-push` already there, it adds none: run `bunx lefthook install` before the setup script.
+If git-lfs did add `post-checkout`, `post-commit` and `post-merge` hooks, delete them from `.git/hooks`: they are for file
+locking, unused here, and fail where `git-lfs` is not in `PATH` (an app started from the Finder), so that `git switch`
+and `git worktree add` report a failure.
 
 #### A branch with raw PNGs
 
@@ -371,7 +370,7 @@ git commit -m "chore: store the PNGs with Git LFS"
 git lfs fsck --pointers HEAD
 ```
 
-The guard only reads the last commit: the raw images stay in the branch's history, and reach `main` with it unless the
+CI only checks the last commit: the raw images stay in the branch's history, and reach `main` with it unless the
 pull request is squashed.
 
 ### SQL migrations and the FTS5 / trigger convention
