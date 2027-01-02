@@ -47,10 +47,13 @@ image, so the repository stops growing with each design round.
 
 ## Features in flight
 
-`matters-ui-list-detail-page-creation-par` adds 178 PNGs and `duplicate-a-matter` adds 30. They only add files, so the
-conversion does not conflict with them. If one of them is merged after this feature, it must bring `main` in and then
-commit once more: its PNGs show as modified, and that commit turns them into pointers. The CI guard catches a miss.
-Should one be merged first, this feature converts its PNGs when it brings `main` in.
+`matters-ui-list-detail-page-creation-par` was merged first: its 178 PNGs were converted here, in a second commit, when
+`main` was brought in. The feature therefore converts 1,247 files (255.9 MB).
+
+Still open on 2027-01-02: `duplicate-a-matter` (30 new PNGs) and `pinned-and-recent-matters` (14). They only add files,
+so the conversion does not conflict with them. Once this feature is merged, each must bring `main` in and then turn its
+PNGs into pointers with one more commit (`docs/dev-setup.md`, « A branch with raw PNGs »). `git add --renormalize` must
+be run outside the agents' sandbox, which cannot write the index. The CI guard catches a miss.
 
 ## Tested, and not tested
 
@@ -67,9 +70,9 @@ only; `scripts/setup-lfs.test.ts` simulates it with permission bits, not with th
 Not tested:
 
 - **the upload through lefthook**: `git push` is not allowed to agents. The push of this pull request is the first
-  real test. GitHub is expected to refuse a push whose LFS objects are missing, so a failure should be visible;
-- **the orchestrator's own commit, merge and rebase with the filter on**: checked first, in the conversion task, on the
-  feature's own worktree, before anything is merged.
+  real test. GitHub is expected to refuse a push whose LFS objects are missing, so a failure should be visible.
+
+The orchestrator's own commit, merge and rebase work with the filter on: seen on this feature's branches.
 
 ## Tasks
 
