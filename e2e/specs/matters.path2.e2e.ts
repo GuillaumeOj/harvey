@@ -11,7 +11,7 @@ import { localYear } from "../helpers/dates.ts";
 import { invoke } from "../helpers/ipc.ts";
 import { firstDifference, longNote } from "../helpers/long-note.ts";
 import { addAffiliation } from "../helpers/pages/affiliations.ts";
-import { makeClient, recordStatusShown } from "../helpers/pages/client-record.ts";
+import { makeClient } from "../helpers/pages/client-record.ts";
 import { createCompany, createPerson, type Person } from "../helpers/pages/contacts.ts";
 import { reloadPage } from "../helpers/pages/main-window.ts";
 import { matterHeaderShown, newMatter, openMatterTab } from "../helpers/pages/matters.ts";
@@ -33,9 +33,8 @@ const TITLE_WORD = "Quenouille";
 const TITLE = `Litige Test ${TITLE_WORD}`;
 const COURT_WORD = "Trifouilly";
 
-// Data of the app, as seeded: the roles, the status of a client.
+// Data of the app, as seeded.
 const AFFILIATION_ROLE = "Gérant";
-const CLIENT_STATUS = "Actif";
 const OPPOSING_PARTY: Party = {
   company: OPPONENT,
   role: "Partie adverse",
@@ -69,7 +68,6 @@ describe("path 2: from a client to a matter with its parties and its summary", f
     await createCompany(COMPANY, { siren: SIREN });
     await addAffiliation({ other: `${PERSON.firstName} ${PERSON.lastName}`, role: AFFILIATION_ROLE });
     await makeClient({ vatNumber: VAT_NUMBER });
-    await recordStatusShown("client", CLIENT_STATUS);
   });
 
   it("opens a matter for the client, with the first reference of the year", async () => {
