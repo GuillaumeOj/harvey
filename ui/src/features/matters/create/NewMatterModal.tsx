@@ -66,6 +66,8 @@ export function NewMatterModal({ client: initialClient, onClose }: NewMatterModa
 
   const preview = useReferencePreview(client?.id ?? null, areaId || null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  // Past once the choices move on: coming back to them starts neutral (matters-ux.md §3.2).
+  if (refusal !== null && (refusal.clientId !== client?.id || refusal.areaId !== (areaId || null))) setRefusal(null);
   const area = areas.data?.find((value) => value.id === areaId);
   const reference = referenceState({
     client,

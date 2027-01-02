@@ -141,7 +141,8 @@ export function ReferenceBlock({ state, onRetry, onOpenClient }: ReferenceBlockP
       <Hint refused={false}>{t("matters.reference.manual_hint")}</Hint>
     ) : automatic.kind === "missing" ? (
       automatic.missing.map((missing) => (
-        <Hint key={missing.kind} refused={automatic.refused} action={actionOf(missing)}>
+        // A new node once refused: an alert is announced when it appears, not when a shown line becomes one.
+        <Hint key={`${missing.kind}:${automatic.refused}`} refused={automatic.refused} action={actionOf(missing)}>
           {missingText(missing)}
         </Hint>
       ))

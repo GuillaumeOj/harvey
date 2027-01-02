@@ -339,6 +339,24 @@ describe("the reference", () => {
     expect(within(dialog()).queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("is neutral again on coming back to the choices that were refused", async () => {
+    app.matters.preview = (_client, area) => (area === null ? preview(null, AREA_CODE) : preview("FAM-1"));
+    const { user } = await open();
+    await choose(user);
+    // The block as a whole: the announcement may say the same words as the hint.
+    const hint = "Choisissez un domaine : la référence en dépend.";
+    await waitFor(() => expect(block()).toHaveTextContent(hint));
+    await user.type(title(), "Bornage");
+    app.matters.fail("matter_create", { kind: "validation", key: AREA_CODE, field: "practice_area_id" });
+    await user.click(button("Créer"));
+    expect(await within(dialog()).findByRole("alert")).toHaveTextContent("Choisissez un domaine");
+    await pick(user, /^Domaine/, "Famille");
+    await within(dialog()).findByText("FAM-1");
+    await pick(user, /^Domaine/, "Non renseigné");
+    await waitFor(() => expect(block()).toHaveTextContent(hint));
+    expect(within(dialog()).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("focuses the button of the block when the client has no code, and a manual reference unblocks", async () => {
     const { user } = await open();
     await choose(user);
