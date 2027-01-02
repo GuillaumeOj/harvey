@@ -20,7 +20,7 @@ import { EMPTY_PROFILE } from "./firm";
 
 /** Every setting at its default value: a key that the answer lacks would leave its query without data. */
 export const DEFAULT_SETTINGS = {
-  "widget.reference_only": true,
+  "display.reference_only": true,
   "ui.sidebar_collapsed": false,
   "ui.settings_section": "general",
   "ui.table_sorts": {},
