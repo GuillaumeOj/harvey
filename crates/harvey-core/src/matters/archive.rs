@@ -5,8 +5,7 @@ use std::pin::Pin;
 
 use harvey_db::repos::matter::{self as repo, MatterRow};
 
-use super::MATTER;
-use super::service::save;
+use super::service::{NOT_FOUND, save};
 use crate::contacts::shared::NOTHING_TO_DO;
 use crate::reference::{MatterSemantic, RefSemantic};
 use crate::{Action, CoreError, Id, WriteTx};
@@ -109,7 +108,7 @@ pub(crate) async fn restore_client_matters(
         let matter = repo::get(tx.conn(), id)
             .await?
             .filter(|matter| matter.client_id == client_id)
-            .ok_or(CoreError::NotFound { entity: MATTER })?;
+            .ok_or(NOT_FOUND)?;
         if matter.archived_at.is_some() {
             restore(tx, &matter).await?;
             restored += 1;

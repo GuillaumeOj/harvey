@@ -23,7 +23,7 @@ use crate::{
     Action, Change, Clock, CoreError, Ctx, Id, LocalDate, UtcInstant, WriteTx, ensure_version,
 };
 
-const NOT_FOUND: CoreError = CoreError::NotFound { entity: MATTER };
+pub(super) const NOT_FOUND: CoreError = CoreError::NotFound { entity: MATTER };
 
 /// The matters and their parties. Every mutation runs in one write transaction and records a `matter` or a
 /// `matter_party` change; a call that would change nothing writes nothing. A matter has no hard delete.
